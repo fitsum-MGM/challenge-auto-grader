@@ -22,12 +22,12 @@ Problems this likely causes:
 
 ### Assumptions to verify with the team
 
-| # | Assumption | How to verify |
-|---|---|---|
-| A1 | Manual review of challenge submissions is a real cost for the team | Ask reviewers how many submissions they handle and how long each takes |
-| A2 | The challenge repositories are still in active use | Ask the team lead |
-| A3 | I am allowed to use the challenge repositories and create sample data | Ask my manager |
-| A4 | A separate machine or VM can be used to run untrusted code | Ask the team lead or DevOps |
+| #   | Assumption                                                            | How to verify                                                          |
+| --- | --------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A1  | Manual review of challenge submissions is a real cost for the team    | Ask reviewers how many submissions they handle and how long each takes |
+| A2  | The challenge repositories are still in active use                    | Ask the team lead                                                      |
+| A3  | I am allowed to use the challenge repositories and create sample data | Ask my manager                                                         |
+| A4  | A separate machine or VM can be used to run untrusted code            | Ask the team lead or DevOps                                            |
 
 If A1 or A2 turns out to be false, the project should be re-scoped (see Open questions).
 
@@ -54,12 +54,12 @@ If A1 or A2 turns out to be false, the project should be re-scoped (see Open que
 
 ## 4. Users
 
-| User | What they need |
-|---|---|
-| Reviewer | A ranked list of submissions, a clear score breakdown, logs for failures, similarity flags |
-| Admin | Manage challenges, runners, scoring weights and reviewer accounts |
-| Candidate (indirect) | A clear automated comment on their pull request explaining the result |
-| Challenge author | A simple way to add tests and requirements for a new challenge |
+| User                 | What they need                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| Reviewer             | A ranked list of submissions, a clear score breakdown, logs for failures, similarity flags |
+| Admin                | Manage challenges, runners, scoring weights and reviewer accounts                          |
+| Candidate (indirect) | A clear automated comment on their pull request explaining the result                      |
+| Challenge author     | A simple way to add tests and requirements for a new challenge                             |
 
 ## 5. Requirements
 
@@ -80,15 +80,15 @@ If A1 or A2 turns out to be false, the project should be re-scoped (see Open que
 
 ### Non-functional
 
-| Area | Requirement |
-|---|---|
-| Security | Candidate code never runs outside the sandbox; no secrets reachable from the sandbox; webhooks authenticated |
-| Reliability | No lost jobs; duplicate events are harmless; failed jobs retry with limits |
-| Performance | A typical submission is graded within 5 minutes; the system handles a burst of 30 submissions by queueing them |
-| Explainability | Every score has a visible breakdown and raw logs |
-| Privacy | Store only the candidate data needed; role-based access; defined retention |
-| Operability | Structured logs, metrics, health checks, one-command local setup |
-| Extensibility | Adding a challenge type means writing a runner, not changing core code |
+| Area           | Requirement                                                                                                    |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| Security       | Candidate code never runs outside the sandbox; no secrets reachable from the sandbox; webhooks authenticated   |
+| Reliability    | No lost jobs; duplicate events are harmless; failed jobs retry with limits                                     |
+| Performance    | A typical submission is graded within 5 minutes; the system handles a burst of 30 submissions by queueing them |
+| Explainability | Every score has a visible breakdown and raw logs                                                               |
+| Privacy        | Store only the candidate data needed; role-based access; defined retention                                     |
+| Operability    | Structured logs, metrics, health checks, one-command local setup                                               |
+| Extensibility  | Adding a challenge type means writing a runner, not changing core code                                         |
 
 ## 6. Architecture
 
@@ -115,17 +115,17 @@ If A1 or A2 turns out to be false, the project should be re-scoped (see Open que
 
 ### Components
 
-| Component | Responsibility |
-|---|---|
+| Component                 | Responsibility                                                    |
+| ------------------------- | ----------------------------------------------------------------- |
 | API (Express, TypeScript) | Webhook intake, authentication, reviewer REST API, job enqueueing |
-| Worker (BullMQ) | Executes grading jobs, talks to Docker and GitHub |
-| Runners (package) | One module per challenge type, implementing a common interface |
-| Scoring (package) | Turns raw results into a weighted score and breakdown |
-| Similarity (package) | Normalizes, fingerprints and compares submissions |
-| Shared (package) | Types, config loader, logger |
-| Dashboard (Next.js) | Reviewer UI |
-| PostgreSQL | Durable state |
-| Redis | Job queue |
+| Worker (BullMQ)           | Executes grading jobs, talks to Docker and GitHub                 |
+| Runners (package)         | One module per challenge type, implementing a common interface    |
+| Scoring (package)         | Turns raw results into a weighted score and breakdown             |
+| Similarity (package)      | Normalizes, fingerprints and compares submissions                 |
+| Shared (package)          | Types, config loader, logger                                      |
+| Dashboard (Next.js)       | Reviewer UI                                                       |
+| PostgreSQL                | Durable state                                                     |
+| Redis                     | Job queue                                                         |
 
 ## 7. Key flows
 
@@ -153,16 +153,16 @@ If a step fails (clone error, sandbox crash, timeout), the worker records the re
 
 ## 8. Data model
 
-| Table | Key fields |
-|---|---|
-| challenges | id, name, repo, runner_type, config (JSON: weights, limits, test suite reference) |
-| candidates | id, github_username, display_name (optional) |
-| submissions | id, challenge_id, candidate_id, pr_number, commit_sha, status, created_at |
-| grading_runs | id, submission_id, status, started_at, finished_at, failure_reason, attempt |
-| results | id, run_id, tests_passed, tests_total, quality (JSON), score_total, score_breakdown (JSON), log_reference |
-| similarity_flags | id, submission_a, submission_b, similarity, details (JSON), reviewed (boolean) |
-| users | id, email, password_hash, role (admin or reviewer) |
-| audit_log | id, user_id, action, target, created_at |
+| Table            | Key fields                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| challenges       | id, name, repo, runner_type, config (JSON: weights, limits, test suite reference)                         |
+| candidates       | id, github_username, display_name (optional)                                                              |
+| submissions      | id, challenge_id, candidate_id, pr_number, commit_sha, status, created_at                                 |
+| grading_runs     | id, submission_id, status, started_at, finished_at, failure_reason, attempt                               |
+| results          | id, run_id, tests_passed, tests_total, quality (JSON), score_total, score_breakdown (JSON), log_reference |
+| similarity_flags | id, submission_a, submission_b, similarity, details (JSON), reviewed (boolean)                            |
+| users            | id, email, password_hash, role (admin or reviewer)                                                        |
+| audit_log        | id, user_id, action, target, created_at                                                                   |
 
 Constraints:
 
@@ -174,17 +174,17 @@ Constraints:
 
 ### 9.1 Threat model
 
-| Threat | Example | Mitigation |
-|---|---|---|
-| Data theft | Candidate code reads environment variables or files | No secrets in the sandbox; clean environment; nothing mounted except the code |
-| Network abuse | Calls internal services or attacks third parties | Network disabled while running tests |
-| Resource exhaustion | Infinite loop, fork bomb, memory hog | CPU, memory, process and time limits; the container is killed on timeout |
-| Sandbox escape | Exploits the container runtime | Non-root user, dropped capabilities, no privileged mode, read-only root filesystem, dedicated worker host |
-| Malicious dependency | Install script runs hostile code | Install phase is isolated and limited; allowlist or mirror for packages; install scripts disabled where possible |
-| Fake webhooks | Attacker triggers jobs | HMAC signature verification with constant-time comparison on the raw body |
-| Token leakage | GitHub token logged or exposed | Short-lived installation tokens, never written to logs, never passed into the sandbox |
-| Test tampering | Candidate edits the test suite | The test suite lives outside the candidate repository and is injected at run time |
-| Log injection and giant output | Candidate prints huge or crafted output | Output size limit, escaping when rendering in the dashboard |
+| Threat                         | Example                                             | Mitigation                                                                                                       |
+| ------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Data theft                     | Candidate code reads environment variables or files | No secrets in the sandbox; clean environment; nothing mounted except the code                                    |
+| Network abuse                  | Calls internal services or attacks third parties    | Network disabled while running tests                                                                             |
+| Resource exhaustion            | Infinite loop, fork bomb, memory hog                | CPU, memory, process and time limits; the container is killed on timeout                                         |
+| Sandbox escape                 | Exploits the container runtime                      | Non-root user, dropped capabilities, no privileged mode, read-only root filesystem, dedicated worker host        |
+| Malicious dependency           | Install script runs hostile code                    | Install phase is isolated and limited; allowlist or mirror for packages; install scripts disabled where possible |
+| Fake webhooks                  | Attacker triggers jobs                              | HMAC signature verification with constant-time comparison on the raw body                                        |
+| Token leakage                  | GitHub token logged or exposed                      | Short-lived installation tokens, never written to logs, never passed into the sandbox                            |
+| Test tampering                 | Candidate edits the test suite                      | The test suite lives outside the candidate repository and is injected at run time                                |
+| Log injection and giant output | Candidate prints huge or crafted output             | Output size limit, escaping when rendering in the dashboard                                                      |
 
 ### 9.2 Sandbox controls
 
@@ -225,9 +225,9 @@ Container isolation is strong but not perfect: a kernel or runtime vulnerability
 
 ```ts
 interface ChallengeRunner {
-  id: string;                 // for example 'node-crud'
-  baseImage: string;          // pinned Docker image
-  limits: SandboxLimits;      // cpu, memory, pids, timeouts
+  id: string; // for example 'node-crud'
+  baseImage: string; // pinned Docker image
+  limits: SandboxLimits; // cpu, memory, pids, timeouts
   install(ctx: RunContext): Promise<StepResult>;
   runTests(ctx: RunContext): Promise<TestResult>;
   analyze(ctx: RunContext): Promise<QualityResult>;
@@ -238,13 +238,13 @@ The core engine only knows this interface. A new challenge type means a new runn
 
 ## 11. Scoring model
 
-| Category | Default weight | Measured by |
-|---|---|---|
-| Functional tests | 50% | Passed tests divided by total tests |
-| Code quality | 20% | Lint errors, complexity, duplication |
-| Requirements checklist | 15% | Required features and endpoints present |
-| Repository hygiene | 10% | Commit message quality, no committed dependencies or secrets |
-| Documentation | 5% | README with setup and run instructions |
+| Category               | Default weight | Measured by                                                  |
+| ---------------------- | -------------- | ------------------------------------------------------------ |
+| Functional tests       | 50%            | Passed tests divided by total tests                          |
+| Code quality           | 20%            | Lint errors, complexity, duplication                         |
+| Requirements checklist | 15%            | Required features and endpoints present                      |
+| Repository hygiene     | 10%            | Commit message quality, no committed dependencies or secrets |
+| Documentation          | 5%             | README with setup and run instructions                       |
 
 Rules:
 
@@ -273,31 +273,31 @@ Limitations to document:
 
 ## 13. Reliability and failure handling
 
-| Situation | Handling |
-|---|---|
-| Duplicate webhook | Idempotency key; second event is ignored |
-| Worker dies mid-job | Job lock expires and the job is retried; stale-run detector marks abandoned runs |
-| Candidate code loops forever | Timeout, container killed, status timed_out |
-| Out-of-memory or crash | Exit code captured, status error with reason |
-| Repository too large | Size limit checked before cloning |
-| GitHub API rate limit or outage | Exponential backoff with a retry limit |
-| Flaky test result | One automatic re-run, both results stored |
-| Scoring bug found later | Raw logs and results are kept, so runs can be re-graded |
-| Queue backlog | Visible queue depth metric; workers can be scaled out |
+| Situation                       | Handling                                                                         |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| Duplicate webhook               | Idempotency key; second event is ignored                                         |
+| Worker dies mid-job             | Job lock expires and the job is retried; stale-run detector marks abandoned runs |
+| Candidate code loops forever    | Timeout, container killed, status timed_out                                      |
+| Out-of-memory or crash          | Exit code captured, status error with reason                                     |
+| Repository too large            | Size limit checked before cloning                                                |
+| GitHub API rate limit or outage | Exponential backoff with a retry limit                                           |
+| Flaky test result               | One automatic re-run, both results stored                                        |
+| Scoring bug found later         | Raw logs and results are kept, so runs can be re-graded                          |
+| Queue backlog                   | Visible queue depth metric; workers can be scaled out                            |
 
 ## 14. API outline
 
-| Method and path | Purpose |
-|---|---|
-| POST /webhooks/github | Webhook intake (signature required) |
-| POST /auth/login | Reviewer login |
-| GET /submissions | List with filters (challenge, status, score range) and sorting |
-| GET /submissions/:id | Detail: runs, results, breakdown, flags |
-| POST /submissions/:id/regrade | Enqueue a new run |
-| GET /submissions/compare | Compare two submissions |
-| GET /challenges and POST /challenges | Manage challenges (admin) |
-| GET /similarity/flags | List flags; mark as reviewed |
-| GET /health | Liveness and readiness |
+| Method and path                      | Purpose                                                        |
+| ------------------------------------ | -------------------------------------------------------------- |
+| POST /webhooks/github                | Webhook intake (signature required)                            |
+| POST /auth/login                     | Reviewer login                                                 |
+| GET /submissions                     | List with filters (challenge, status, score range) and sorting |
+| GET /submissions/:id                 | Detail: runs, results, breakdown, flags                        |
+| POST /submissions/:id/regrade        | Enqueue a new run                                              |
+| GET /submissions/compare             | Compare two submissions                                        |
+| GET /challenges and POST /challenges | Manage challenges (admin)                                      |
+| GET /similarity/flags                | List flags; mark as reviewed                                   |
+| GET /health                          | Liveness and readiness                                         |
 
 ## 15. Observability
 
@@ -317,65 +317,65 @@ Limitations to document:
 
 ## 17. Testing strategy
 
-| Level | What is tested |
-|---|---|
-| Unit | Scoring math, signature verification, similarity calculation, config validation |
-| Integration | API, database and queue together using Docker Compose |
+| Level                  | What is tested                                                                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                   | Scoring math, signature verification, similarity calculation, config validation                                                              |
+| Integration            | API, database and queue together using Docker Compose                                                                                        |
 | Sandbox security suite | Sample hostile submissions: infinite loop, memory bomb, fork bomb, attempts to read files and environment variables, network access attempts |
-| Sample submissions | Perfect, partial, crashing, and near-duplicate solutions with known expected scores |
-| End to end | Open a pull request on a test repository and verify the comment, status and dashboard entry |
-| Load | A burst of 30 submissions processed correctly |
+| Sample submissions     | Perfect, partial, crashing, and near-duplicate solutions with known expected scores                                                          |
+| End to end             | Open a pull request on a test repository and verify the comment, status and dashboard entry                                                  |
+| Load                   | A burst of 30 submissions processed correctly                                                                                                |
 
 CI runs lint, type checks, unit and integration tests on every pull request. The sandbox security suite runs on a schedule and on changes to the sandbox code.
 
 ## 18. Technology choices and alternatives
 
-| Decision | Choice | Alternatives | Reason |
-|---|---|---|---|
-| Language | TypeScript on Node.js | Python, Go | Team and author familiarity, one language across API, worker and dashboard |
-| API framework | Express | Fastify, NestJS | Familiarity; simple and widely understood |
-| Queue | BullMQ on Redis | RabbitMQ, SQS, database-backed queue | Mature for Node, retries and delays built in, simple to run |
-| Database | PostgreSQL with Prisma | MongoDB, SQLite | Relational data with constraints and reporting queries |
-| Sandbox | Docker (dockerode) | gVisor, Firecracker, remote runner services | Practical for a first version; stronger isolation can be added later |
-| Dashboard | Next.js | React with Vite | Already used on the team; server rendering and routing included |
-| CI | GitHub Actions | Other CI services | Repositories already live on GitHub |
+| Decision      | Choice                 | Alternatives                                | Reason                                                                     |
+| ------------- | ---------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
+| Language      | TypeScript on Node.js  | Python, Go                                  | Team and author familiarity, one language across API, worker and dashboard |
+| API framework | Express                | Fastify, NestJS                             | Familiarity; simple and widely understood                                  |
+| Queue         | BullMQ on Redis        | RabbitMQ, SQS, database-backed queue        | Mature for Node, retries and delays built in, simple to run                |
+| Database      | PostgreSQL with Prisma | MongoDB, SQLite                             | Relational data with constraints and reporting queries                     |
+| Sandbox       | Docker (dockerode)     | gVisor, Firecracker, remote runner services | Practical for a first version; stronger isolation can be added later       |
+| Dashboard     | Next.js                | React with Vite                             | Already used on the team; server rendering and routing included            |
+| CI            | GitHub Actions         | Other CI services                           | Repositories already live on GitHub                                        |
 
 Each row with a real trade-off gets an ADR (section 22).
 
 ## 19. Delivery plan
 
-| Phase | Result |
-|---|---|
-| 0 | Repository, issues, milestones, this design document |
-| 1 | Monorepo foundation, Docker Compose, CI |
-| 2 | Database schema and migrations |
-| 3 | Reviewer authentication and roles |
-| 4 | GitHub App and verified webhook intake |
-| 5 | Queue, worker, idempotency, retries |
-| 6 | Sandbox runner with limits |
-| 7 | Node CRUD runner and test harness |
-| 8 | Scoring engine |
-| 9 | Pull request comment and commit status |
-| 10 | Static quality analysis |
-| 11 | Dashboard |
-| 12 | Similarity detection |
-| 13 | Second runner (React or Go) |
-| 14 | Reliability: stale-run detection, re-grade, backoff |
-| 15 | Security hardening, documentation, demo |
+| Phase | Result                                               |
+| ----- | ---------------------------------------------------- |
+| 0     | Repository, issues, milestones, this design document |
+| 1     | Monorepo foundation, Docker Compose, CI              |
+| 2     | Database schema and migrations                       |
+| 3     | Reviewer authentication and roles                    |
+| 4     | GitHub App and verified webhook intake               |
+| 5     | Queue, worker, idempotency, retries                  |
+| 6     | Sandbox runner with limits                           |
+| 7     | Node CRUD runner and test harness                    |
+| 8     | Scoring engine                                       |
+| 9     | Pull request comment and commit status               |
+| 10    | Static quality analysis                              |
+| 11    | Dashboard                                            |
+| 12    | Similarity detection                                 |
+| 13    | Second runner (React or Go)                          |
+| 14    | Reliability: stale-run detection, re-grade, backoff  |
+| 15    | Security hardening, documentation, demo              |
 
 The first demonstrable milestone is the end of phase 9: open a pull request and receive a graded report.
 
 ## 20. Risks and mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| The team does not actually need this | Wasted effort | Verify assumptions A1 and A2 before building much |
-| Sandbox escape | High | Dedicated worker VM, hardening, documented residual risk, adversarial test suite |
-| Scope too large for one developer | Delays | Strict phase order; the demo exists after phase 9 |
-| Scores seen as unfair | Reputation and trust | Explainable breakdown, advisory label, human override |
-| Candidate privacy concerns | Legal and trust | Data minimization, retention limit, access control |
-| Test suite does not match the real challenge requirements | Wrong scores | Derive tests from the challenge README and have a challenge author review them |
-| Dependency installs fail in the sandbox | False failures | Pre-built base images, package mirror, clear environment-failure status |
+| Risk                                                      | Impact               | Mitigation                                                                       |
+| --------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------- |
+| The team does not actually need this                      | Wasted effort        | Verify assumptions A1 and A2 before building much                                |
+| Sandbox escape                                            | High                 | Dedicated worker VM, hardening, documented residual risk, adversarial test suite |
+| Scope too large for one developer                         | Delays               | Strict phase order; the demo exists after phase 9                                |
+| Scores seen as unfair                                     | Reputation and trust | Explainable breakdown, advisory label, human override                            |
+| Candidate privacy concerns                                | Legal and trust      | Data minimization, retention limit, access control                               |
+| Test suite does not match the real challenge requirements | Wrong scores         | Derive tests from the challenge README and have a challenge author review them   |
+| Dependency installs fail in the sandbox                   | False failures       | Pre-built base images, package mirror, clear environment-failure status          |
 
 ## 21. Open questions
 
