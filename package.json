@@ -1,0 +1,15 @@
+{
+  "name": "challenge-auto-grader",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api --workspace=apps/worker",
+    "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspaces --if-present"
+  }
+}
