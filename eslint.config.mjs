@@ -1,0 +1,100 @@
+// @ts-check
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import prettier from 'eslint-config-prettier';
+import { resolve } from 'node:path';
+
+// Minimal Node.js globals needed in this config file itself.
+// We declare them inline to avoid a `globals` package dependency.
+const nodeGlobals = /** @type {Record<string, 'readonly'>} */ ({
+  process: 'readonly',
+  URL: 'readonly',
+});
+
+export default tseslint.config(
+  // ── Global ignores ────────────────────────────────────────────────────────
+  {
+    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**'],
+  },
+
+  // ── Node globals for this config file ────────────────────────────────────
+  // eslint.config.mjs runs in Node; declare the globals it uses so no-undef passes.
+  {
+    files: ['eslint.config.mjs'],
+    languageOptions: { globals: nodeGlobals },
+  },
+
+  // ── Base JS recommended (applies to all JS/TS files) ─────────────────────
+  js.configs.recommended,
+
+  // ── TypeScript recommended WITHOUT type info (config files, etc.) ─────────
+  // Applied broadly to .ts files; type-aware rules are layered on per-workspace
+  // below so only files with a known tsconfig.json get type-checked rules.
+  ...tseslint.configs.recommended,
+
+  // ── Type-aware rules for packages/shared ─────────────────────────────────
+  {
+    files: ['packages/shared/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        // Each workspace has its own tsconfig so the type program is scoped correctly.
+        // process.cwd() is the monorepo root when ESLint runs from there.
+        project: resolve(process.cwd(), 'packages/shared/tsconfig.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
+  // ── Type-aware rules for apps/api ─────────────────────────────────────────
+  {
+    files: ['apps/api/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'apps/api/tsconfig.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
+  // ── Type-aware rules for apps/worker ──────────────────────────────────────
+  {
+    files: ['apps/worker/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'apps/worker/tsconfig.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
+  // ── Project-wide extra rules ───────────────────────────────────────────────
+  {
+    files: ['**/*.ts'],
+    rules: {
+      // Disallow `any`; forces explicit typing that the strict mode already encourages.
+      '@typescript-eslint/no-explicit-any': 'error',
+
+      // Unhandled promise rejections are silent bugs; always await or catch.
+      '@typescript-eslint/no-floating-promises': 'error',
+
+      // Dead variables are noise; allow underscore-prefixed names for intentional ignores.
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+
+      // Coercive equality hides type bugs; always use === / !==.
+      eqeqeq: 'error',
+
+      // We use the shared pino logger; console.* bypasses structured logging.
+      'no-console': 'warn',
+    },
+  },
+
+  // ── Disable formatting rules that conflict with Prettier ──────────────────
+  // Must be last so it overrides everything above.
+  prettier,
+);
