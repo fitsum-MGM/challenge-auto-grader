@@ -1,4 +1,4 @@
-import pino from "pino";
+import pino from 'pino';
 
 /**
  * Creates a structured JSON logger bound to a service name.
@@ -6,7 +6,7 @@ import pino from "pino";
  */
 export function createLogger(name: string): pino.Logger {
   return pino({
-    level: process.env["LOG_LEVEL"] ?? "info",
+    level: process.env['LOG_LEVEL'] ?? 'info',
     // pino emits JSON by default; no transport needed.
     base: { service: name },
   });
