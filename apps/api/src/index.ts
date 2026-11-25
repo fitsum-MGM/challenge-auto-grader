@@ -1,5 +1,5 @@
-import { createLogger } from "@grader/shared";
+import { createLogger } from '@grader/shared';
 
-const logger = createLogger("api");
+const logger = createLogger('api');
 
-logger.info("api started");
+logger.info('api started');
