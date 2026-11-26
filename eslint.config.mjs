@@ -40,7 +40,7 @@ export default tseslint.config(
       parserOptions: {
         // Each workspace has its own tsconfig so the type program is scoped correctly.
         // process.cwd() is the monorepo root when ESLint runs from there.
-        project: resolve(process.cwd(), 'packages/shared/tsconfig.json'),
+        project: resolve(process.cwd(), 'packages/shared/tsconfig.lint.json'),
         tsconfigRootDir: process.cwd(),
       },
     },
@@ -52,7 +52,7 @@ export default tseslint.config(
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        project: resolve(process.cwd(), 'apps/api/tsconfig.json'),
+        project: resolve(process.cwd(), 'apps/api/tsconfig.lint.json'),
         tsconfigRootDir: process.cwd(),
       },
     },
