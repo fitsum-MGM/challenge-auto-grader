@@ -1,5 +1,36 @@
-import { createLogger } from '@grader/shared';
+import { createLogger, loadConfig, ConfigError } from '@grader/shared';
+import { createApp } from './app.js';
 
-const logger = createLogger('api');
+// --- Load and validate config (before logger, so invalid LOG_LEVEL is caught) ---
+let config: ReturnType<typeof loadConfig>;
+try {
+  config = loadConfig(process.env);
+} catch (err: unknown) {
+  // Logger doesn't exist yet — write to stderr so the message is never lost
+  if (err instanceof ConfigError) {
+    process.stderr.write(`FATAL: ${err.message}\n`);
+  } else {
+    process.stderr.write(`FATAL: Unexpected error loading configuration: ${String(err)}\n`);
+  }
+  process.exit(1);
+}
 
-logger.info('api started');
+const logger = createLogger('api', config.LOG_LEVEL);
+
+// --- Start server ---
+const app = createApp();
+
+const server = app.listen(config.PORT, () => {
+  logger.info({ port: config.PORT }, 'API server listening');
+});
+
+// --- Graceful shutdown ---
+function shutdown(signal: string): void {
+  logger.info({ signal }, 'Received shutdown signal, closing server');
+  server.close(() => {
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
