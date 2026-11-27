@@ -44,6 +44,22 @@ To stop the stack and remove the Postgres data volume:
 docker compose down -v
 ```
 
+### Database migrations (Prisma)
+
+Export the variables from `.env` in your shell so the Prisma CLI can read `DATABASE_URL`:
+
+```bash
+set -a && source .env && set +a
+npm run db:migrate:dev --workspace=packages/db
+```
+
+To apply existing migrations without creating a new one:
+
+```bash
+set -a && source .env && set +a
+npm run db:migrate:deploy --workspace=packages/db
+```
+
 ### Test database
 
 Postgres automatically creates the `grader_test` database on initial volume creation via `docker/postgres/init/01-create-test-db.sql` mounted at `/docker-entrypoint-initdb.d`.

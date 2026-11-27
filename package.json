@@ -9,13 +9,13 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api --workspace=apps/worker",
-    "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspaces --if-present",
-    "lint": "npm run build --workspace=packages/shared && eslint .",
+    "build": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/db && npm run build --workspace=apps/api --workspace=apps/worker",
+    "typecheck": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared && npm run typecheck --workspaces --if-present",
+    "lint": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared && eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "npm run db:generate --workspace=packages/db && vitest run"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,0 +1,136 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SubmissionStatus {
+  queued
+  running
+  completed
+  failed
+  timed_out
+  error
+
+  @@map("submission_status")
+}
+
+enum UserRole {
+  admin
+  reviewer
+
+  @@map("user_role")
+}
+
+model Challenge {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  repo        String       @unique
+  runnerType  String       @map("runner_type")
+  config      Json
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  submissions Submission[]
+
+  @@map("challenges")
+}
+
+model Candidate {
+  id             String       @id @default(uuid()) @db.Uuid
+  githubUsername String       @unique @map("github_username")
+  displayName    String?      @map("display_name")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  submissions    Submission[]
+
+  @@map("candidates")
+}
+
+model Submission {
+  id               String           @id @default(uuid()) @db.Uuid
+  challengeId      String           @map("challenge_id") @db.Uuid
+  candidateId      String           @map("candidate_id") @db.Uuid
+  prNumber         Int              @map("pr_number")
+  commitSha        String           @map("commit_sha")
+  status           SubmissionStatus @default(queued)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  challenge        Challenge        @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  candidate        Candidate        @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  gradingRuns      GradingRun[]
+  similarityFlagsA SimilarityFlag[] @relation("SimilaritySubmissionA")
+  similarityFlagsB SimilarityFlag[] @relation("SimilaritySubmissionB")
+
+  @@unique([challengeId, candidateId, commitSha])
+  @@index([status])
+  @@index([challengeId])
+  @@map("submissions")
+}
+
+model GradingRun {
+  id            String           @id @default(uuid()) @db.Uuid
+  submissionId  String           @map("submission_id") @db.Uuid
+  status        SubmissionStatus @default(queued)
+  startedAt     DateTime?        @map("started_at") @db.Timestamptz
+  finishedAt    DateTime?        @map("finished_at") @db.Timestamptz
+  failureReason String?          @map("failure_reason")
+  attempt       Int              @default(1)
+  submission    Submission       @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  result        Result?
+
+  @@index([submissionId, status])
+  @@map("grading_runs")
+}
+
+model Result {
+  id             String     @id @default(uuid()) @db.Uuid
+  runId          String     @unique @map("run_id") @db.Uuid
+  testsPassed    Int        @map("tests_passed")
+  testsTotal     Int        @map("tests_total")
+  quality        Json
+  scoreTotal     Decimal    @map("score_total") @db.Decimal(5, 2)
+  scoreBreakdown Json       @map("score_breakdown")
+  logReference   String?    @map("log_reference")
+  run            GradingRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([scoreTotal])
+  @@map("results")
+}
+
+model SimilarityFlag {
+  id            String     @id @default(uuid()) @db.Uuid
+  submissionAId String     @map("submission_a") @db.Uuid
+  submissionBId String     @map("submission_b") @db.Uuid
+  similarity    Decimal    @db.Decimal(5, 4)
+  details       Json
+  reviewed      Boolean    @default(false)
+  submissionA   Submission @relation("SimilaritySubmissionA", fields: [submissionAId], references: [id], onDelete: Restrict)
+  submissionB   Submission @relation("SimilaritySubmissionB", fields: [submissionBId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionAId, submissionBId])
+  @@index([reviewed])
+  @@map("similarity_flags")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  role         UserRole
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  action    String
+  target    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("audit_log")
+}
