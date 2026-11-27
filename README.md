@@ -43,3 +43,11 @@ To stop the stack and remove the Postgres data volume:
 ```bash
 docker compose down -v
 ```
+
+### Test database
+
+Postgres automatically creates the `grader_test` database on initial volume creation via `docker/postgres/init/01-create-test-db.sql` mounted at `/docker-entrypoint-initdb.d`.
+
+If you already have an existing Postgres data volume, run `docker compose down -v` once so the init script executes on a fresh volume.
+
+Set `TEST_DATABASE_URL` in `.env` (see `.env.example`) to point at `grader_test` on the published host port; the database name must end in `_test`.
