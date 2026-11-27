@@ -9,6 +9,8 @@ services:
       - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Init scripts only run when the data volume is first created; existing volumes need `docker compose down -v` once.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-grader} -d ${POSTGRES_DB:-grader}']
       interval: 5s
