@@ -1,0 +1,99 @@
+# Data Model
+
+Schema source of truth: [packages/db/prisma/schema.prisma](../packages/db/prisma/schema.prisma) and [initial migration](../packages/db/prisma/migrations/20261127113833_init/migration.sql).
+
+```mermaid
+erDiagram
+  challenges {
+    uuid id PK
+    text name
+    text repo UK
+    text runner_type
+    jsonb config
+    timestamptz created_at
+  }
+
+  candidates {
+    uuid id PK
+    text github_username UK
+    text display_name
+    timestamptz created_at
+  }
+
+  submissions {
+    uuid id PK
+    uuid challenge_id FK
+    uuid candidate_id FK
+    integer pr_number
+    text commit_sha
+    submission_status status
+    timestamptz created_at
+  }
+
+  grading_runs {
+    uuid id PK
+    uuid submission_id FK
+    submission_status status
+    timestamptz started_at
+    timestamptz finished_at
+    text failure_reason
+    integer attempt
+  }
+
+  results {
+    uuid id PK
+    uuid run_id FK,UK
+    integer tests_passed
+    integer tests_total
+    jsonb quality
+    decimal score_total
+    jsonb score_breakdown
+    text log_reference
+  }
+
+  similarity_flags {
+    uuid id PK
+    uuid submission_a FK
+    uuid submission_b FK
+    decimal similarity
+    jsonb details
+    boolean reviewed
+  }
+
+  users {
+    uuid id PK
+    text email UK
+    text password_hash
+    user_role role
+    timestamptz created_at
+  }
+
+  audit_log {
+    uuid id PK
+    uuid user_id FK
+    text action
+    text target
+    timestamptz created_at
+  }
+
+  challenges ||--o{ submissions : "has"
+  candidates ||--o{ submissions : "submits"
+  submissions ||--o{ grading_runs : "evaluated_by"
+  grading_runs ||--o| results : "produces"
+  submissions ||--o{ similarity_flags : "submission_a"
+  submissions ||--o{ similarity_flags : "submission_b"
+  users ||--o{ audit_log : "records"
+```
+
+## Database-Enforced Rules
+
+| Rule Category                | Target                                                                           | Enforcement                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Unique constraints           | `challenges.repo`, `candidates.github_username`, `users.email`, `results.run_id` | Single-column `UNIQUE` indexes                                                      |
+| Composite unique constraints | `submissions(challenge_id, candidate_id, commit_sha)`                            | Idempotent submission intake                                                        |
+| Composite unique constraints | `similarity_flags(submission_a, submission_b)`                                   | One flag record per ordered pair                                                    |
+| `CHECK` constraints          | `results`                                                                        | `score_total BETWEEN 0 AND 100`, `tests_passed >= 0`, `tests_passed <= tests_total` |
+| `CHECK` constraints          | `similarity_flags`                                                               | `similarity BETWEEN 0 AND 1`, `submission_a < submission_b` (canonical order)       |
+| Foreign keys                 | All 7 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted)                |
+| Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                    |
+| Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                 |
