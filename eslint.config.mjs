@@ -14,7 +14,7 @@ const nodeGlobals = /** @type {Record<string, 'readonly'>} */ ({
 export default tseslint.config(
   // ── Global ignores ────────────────────────────────────────────────────────
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'packages/db/src/generated/**'],
   },
 
   // ── Node globals for this config file ────────────────────────────────────
@@ -41,6 +41,18 @@ export default tseslint.config(
         // Each workspace has its own tsconfig so the type program is scoped correctly.
         // process.cwd() is the monorepo root when ESLint runs from there.
         project: resolve(process.cwd(), 'packages/shared/tsconfig.lint.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
+  // ── Type-aware rules for packages/db ─────────────────────────────────────
+  {
+    files: ['packages/db/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'packages/db/tsconfig.lint.json'),
         tsconfigRootDir: process.cwd(),
       },
     },
@@ -77,9 +89,6 @@ export default tseslint.config(
       // Disallow `any`; forces explicit typing that the strict mode already encourages.
       '@typescript-eslint/no-explicit-any': 'error',
 
-      // Unhandled promise rejections are silent bugs; always await or catch.
-      '@typescript-eslint/no-floating-promises': 'error',
-
       // Dead variables are noise; allow underscore-prefixed names for intentional ignores.
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -91,6 +100,15 @@ export default tseslint.config(
 
       // We use the shared pino logger; console.* bypasses structured logging.
       'no-console': 'warn',
+    },
+  },
+
+  // Type-aware extra rules (only on workspace src/ files that have a tsconfig)
+  {
+    files: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts'],
+    rules: {
+      // Unhandled promise rejections are silent bugs; always await or catch.
+      '@typescript-eslint/no-floating-promises': 'error',
     },
   },
 
