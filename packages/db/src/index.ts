@@ -2,6 +2,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 
 export * from './generated/prisma/client.js';
+export * from './errors.js';
+export * from './status-transitions.js';
+export * from './submission-repository.js';
 
 /**
  * Create a PrismaClient configured for PostgreSQL without connecting at import time.
