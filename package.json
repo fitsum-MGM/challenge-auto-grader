@@ -11,7 +11,7 @@
   "scripts": {
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api --workspace=apps/worker",
     "typecheck": "npm run build --workspace=packages/shared && npm run typecheck --workspaces --if-present",
-    "lint": "eslint .",
+    "lint": "npm run build --workspace=packages/shared && eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
