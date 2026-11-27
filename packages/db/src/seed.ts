@@ -1,0 +1,90 @@
+import { UserRole, type PrismaClient } from './generated/prisma/client.js';
+
+// Leading "!" can never verify against any password hash algorithm; real hashing arrives with the auth phase.
+export const LOCKED_PASSWORD_HASH = '!locked-no-login';
+
+export interface SeedSummary {
+  challenges: number;
+  users: number;
+}
+
+const SAMPLE_CONFIG = {
+  weights: {
+    functionalTests: 50,
+    codeQuality: 20,
+    requirementsChecklist: 15,
+    repositoryHygiene: 10,
+    documentation: 5,
+  },
+  limits: {
+    cpu: 1,
+    memoryMb: 512,
+    pids: 64,
+    timeoutSeconds: 120,
+  },
+};
+
+const SAMPLE_CHALLENGES = [
+  {
+    name: 'Node CRUD Challenge',
+    repo: 'example-org/node-crud-challenge',
+    runnerType: 'node-crud',
+    config: SAMPLE_CONFIG,
+  },
+  {
+    name: 'React Tabs Challenge',
+    repo: 'example-org/react-tabs-challenge',
+    runnerType: 'react',
+    config: SAMPLE_CONFIG,
+  },
+  {
+    name: 'Go CRUD Challenge',
+    repo: 'example-org/go-crud-challenge',
+    runnerType: 'go',
+    config: SAMPLE_CONFIG,
+  },
+] as const;
+
+/**
+ * Idempotently seed sample challenges and a locked placeholder reviewer user.
+ * Refuses to run when NODE_ENV is "production".
+ */
+export async function runSeed(client: PrismaClient): Promise<SeedSummary> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run database seed when NODE_ENV is "production"');
+  }
+
+  for (const challenge of SAMPLE_CHALLENGES) {
+    await client.challenge.upsert({
+      where: { repo: challenge.repo },
+      update: {
+        name: challenge.name,
+        runnerType: challenge.runnerType,
+        config: challenge.config,
+      },
+      create: {
+        name: challenge.name,
+        repo: challenge.repo,
+        runnerType: challenge.runnerType,
+        config: challenge.config,
+      },
+    });
+  }
+
+  await client.user.upsert({
+    where: { email: 'reviewer@example.com' },
+    update: {
+      role: UserRole.reviewer,
+      passwordHash: LOCKED_PASSWORD_HASH,
+    },
+    create: {
+      email: 'reviewer@example.com',
+      role: UserRole.reviewer,
+      passwordHash: LOCKED_PASSWORD_HASH,
+    },
+  });
+
+  const [challenges, users] = await Promise.all([client.challenge.count(), client.user.count()]);
+
+  return { challenges, users };
+}
