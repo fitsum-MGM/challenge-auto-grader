@@ -1,6 +1,5 @@
-# Stage 1 (build): installs all workspace dependencies (including devDependencies)
-# and compiles TypeScript for packages/shared and apps/api. Keeping build tools
-# here prevents them from bloating the final production image.
+# Stage 1 (build): installs all workspace dependencies (including devDependencies),
+# generates the Prisma client, and compiles TypeScript for shared, auth, db, and api.
 FROM node:26-slim AS build
 
 WORKDIR /app
@@ -15,13 +14,22 @@ COPY apps/worker/package.json ./apps/worker/
 
 RUN npm ci
 
-# Copy only the sources needed for packages/shared and apps/api, then compile.
+# Copy sources needed for shared, auth, db (including Prisma schema/config), and api.
 COPY packages/shared/tsconfig.json ./packages/shared/
 COPY packages/shared/src ./packages/shared/src
+COPY packages/auth/tsconfig.json ./packages/auth/
+COPY packages/auth/src ./packages/auth/src
+COPY packages/db/tsconfig.json packages/db/prisma.config.ts ./packages/db/
+COPY packages/db/prisma ./packages/db/prisma
+COPY packages/db/src ./packages/db/src
 COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src
 
-RUN npm run build --workspace=packages/shared && npm run build --workspace=apps/api
+# Build in dependency order: shared & auth -> db (after prisma generate) -> api.
+RUN npm run db:generate --workspace=packages/db \
+  && npm run build --workspace=packages/shared --workspace=packages/auth \
+  && npm run build --workspace=packages/db \
+  && npm run build --workspace=apps/api
 
 # Stage 2 (runtime): minimal production image with only production dependencies,
 # compiled JS output, and a non-root user. No TypeScript compiler or source files.
@@ -40,6 +48,8 @@ COPY apps/worker/package.json ./apps/worker/
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
+COPY --from=build /app/packages/auth/dist ./packages/auth/dist
+COPY --from=build /app/packages/db/dist ./packages/db/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 
 # Drop root privileges before running the application.
