@@ -46,6 +46,18 @@ export default tseslint.config(
     },
   },
 
+  // ── Type-aware rules for packages/auth ───────────────────────────────────
+  {
+    files: ['packages/auth/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'packages/auth/tsconfig.lint.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
   // ── Type-aware rules for packages/db ─────────────────────────────────────
   {
     files: ['packages/db/src/**/*.ts'],
