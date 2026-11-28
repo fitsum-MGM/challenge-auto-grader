@@ -70,7 +70,7 @@ erDiagram
 
   audit_log {
     uuid id PK
-    uuid user_id FK
+    uuid user_id FK "nullable"
     text action
     text target
     timestamptz created_at
@@ -82,18 +82,18 @@ erDiagram
   grading_runs ||--o| results : "produces"
   submissions ||--o{ similarity_flags : "submission_a"
   submissions ||--o{ similarity_flags : "submission_b"
-  users ||--o{ audit_log : "records"
+  users |o--o{ audit_log : "records"
 ```
 
 ## Database-Enforced Rules
 
-| Rule Category                | Target                                                                           | Enforcement                                                                         |
-| ---------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Unique constraints           | `challenges.repo`, `candidates.github_username`, `users.email`, `results.run_id` | Single-column `UNIQUE` indexes                                                      |
-| Composite unique constraints | `submissions(challenge_id, candidate_id, commit_sha)`                            | Idempotent submission intake                                                        |
-| Composite unique constraints | `similarity_flags(submission_a, submission_b)`                                   | One flag record per ordered pair                                                    |
-| `CHECK` constraints          | `results`                                                                        | `score_total BETWEEN 0 AND 100`, `tests_passed >= 0`, `tests_passed <= tests_total` |
-| `CHECK` constraints          | `similarity_flags`                                                               | `similarity BETWEEN 0 AND 1`, `submission_a < submission_b` (canonical order)       |
-| Foreign keys                 | All 7 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted)                |
-| Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                    |
-| Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                 |
+| Rule Category                | Target                                                                           | Enforcement                                                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Unique constraints           | `challenges.repo`, `candidates.github_username`, `users.email`, `results.run_id` | Single-column `UNIQUE` indexes                                                                                                   |
+| Composite unique constraints | `submissions(challenge_id, candidate_id, commit_sha)`                            | Idempotent submission intake                                                                                                     |
+| Composite unique constraints | `similarity_flags(submission_a, submission_b)`                                   | One flag record per ordered pair                                                                                                 |
+| `CHECK` constraints          | `results`                                                                        | `score_total BETWEEN 0 AND 100`, `tests_passed >= 0`, `tests_passed <= tests_total`                                              |
+| `CHECK` constraints          | `similarity_flags`                                                               | `similarity BETWEEN 0 AND 1`, `submission_a < submission_b` (canonical order)                                                    |
+| Foreign keys                 | All 7 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
+| Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                                                                 |
+| Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                                                              |

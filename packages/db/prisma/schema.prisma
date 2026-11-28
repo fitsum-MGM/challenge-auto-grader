@@ -126,11 +126,11 @@ model User {
 
 model AuditLog {
   id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
   action    String
   target    String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("audit_log")
 }
