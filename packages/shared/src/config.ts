@@ -17,6 +17,13 @@ const configSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL must not be empty'),
   REDIS_URL: z.string().min(1, 'REDIS_URL must not be empty'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_TTL_SECONDS: z.coerce
+    .number()
+    .int('JWT_TTL_SECONDS must be an integer')
+    .min(60, 'JWT_TTL_SECONDS must be between 60 and 86400')
+    .max(86400, 'JWT_TTL_SECONDS must be between 60 and 86400')
+    .default(900),
 });
 
 export type Config = z.infer<typeof configSchema>;

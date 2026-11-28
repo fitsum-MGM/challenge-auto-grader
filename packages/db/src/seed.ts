@@ -3,6 +3,10 @@ import { UserRole, type PrismaClient } from './generated/prisma/client.js';
 // Leading "!" can never verify against any password hash algorithm; real hashing arrives with the auth phase.
 export const LOCKED_PASSWORD_HASH = '!locked-no-login';
 
+export interface SeedOptions {
+  reviewerPasswordHash?: string;
+}
+
 export interface SeedSummary {
   challenges: number;
   users: number;
@@ -46,10 +50,12 @@ const SAMPLE_CHALLENGES = [
 ] as const;
 
 /**
- * Idempotently seed sample challenges and a locked placeholder reviewer user.
+ * Idempotently seed sample challenges and a reviewer user.
+ * When reviewerPasswordHash is provided, creates or updates the reviewer with that hash.
+ * When omitted, creates the reviewer with the locked placeholder and leaves an existing hash intact.
  * Refuses to run when NODE_ENV is "production".
  */
-export async function runSeed(client: PrismaClient): Promise<SeedSummary> {
+export async function runSeed(client: PrismaClient, options?: SeedOptions): Promise<SeedSummary> {
   if (process.env.NODE_ENV === 'production') {
     throw new Error('Refusing to run database seed when NODE_ENV is "production"');
   }
@@ -75,12 +81,14 @@ export async function runSeed(client: PrismaClient): Promise<SeedSummary> {
     where: { email: 'reviewer@example.com' },
     update: {
       role: UserRole.reviewer,
-      passwordHash: LOCKED_PASSWORD_HASH,
+      ...(options?.reviewerPasswordHash !== undefined
+        ? { passwordHash: options.reviewerPasswordHash }
+        : {}),
     },
     create: {
       email: 'reviewer@example.com',
       role: UserRole.reviewer,
-      passwordHash: LOCKED_PASSWORD_HASH,
+      passwordHash: options?.reviewerPasswordHash ?? LOCKED_PASSWORD_HASH,
     },
   });
 

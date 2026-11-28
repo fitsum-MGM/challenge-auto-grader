@@ -1,3 +1,4 @@
+import { hashPassword, verifyPassword } from '@grader/auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDbClient, createSubmissionRepository, type PrismaClient } from './index.js';
 import { LOCKED_PASSWORD_HASH, runSeed } from './seed.js';
@@ -98,5 +99,28 @@ describe('runSeed', () => {
     expect(result.created).toBe(true);
     expect(result.submission.challengeId).toBe(challenge.id);
     expect(result.submission.status).toBe('queued');
+  });
+
+  it('stores a verifiable password hash when reviewerPasswordHash is provided', async () => {
+    const plain = 'reviewer-test-password-123';
+    const passwordHash = await hashPassword(plain);
+
+    await runSeed(db, { reviewerPasswordHash: passwordHash });
+
+    const reviewer = await db.user.findUniqueOrThrow({ where: { email: 'reviewer@example.com' } });
+    expect(reviewer.passwordHash).toBe(passwordHash);
+    await expect(verifyPassword(plain, reviewer.passwordHash)).resolves.toBe(true);
+  });
+
+  it('does not overwrite an existing real password hash when re-seeded without a hash', async () => {
+    const plain = 'existing-real-password-123';
+    const passwordHash = await hashPassword(plain);
+
+    await runSeed(db, { reviewerPasswordHash: passwordHash });
+    await runSeed(db);
+
+    const reviewer = await db.user.findUniqueOrThrow({ where: { email: 'reviewer@example.com' } });
+    expect(reviewer.passwordHash).toBe(passwordHash);
+    await expect(verifyPassword(plain, reviewer.passwordHash)).resolves.toBe(true);
   });
 });

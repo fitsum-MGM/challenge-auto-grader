@@ -6,6 +6,7 @@ export * from './errors.js';
 export * from './seed.js';
 export * from './status-transitions.js';
 export * from './submission-repository.js';
+export { assertTestDatabaseUrl, truncateAllTables } from './test-guard.js';
 
 /**
  * Create a PrismaClient configured for PostgreSQL without connecting at import time.

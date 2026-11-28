@@ -563,4 +563,53 @@ describe('database schema and constraints', () => {
       ).rejects.toSatisfy((err: unknown) => getPgCode(err) === '22P02');
     });
   });
+
+  describe('audit_log nullable user_id and foreign key constraints', () => {
+    it('accepts a null user_id in audit_log', async () => {
+      const entry = await db.auditLog.create({
+        data: {
+          userId: null,
+          action: 'auth.login.failure',
+          target: 'unknown-account',
+        },
+      });
+
+      expect(entry.userId).toBeNull();
+      expect(entry.action).toBe('auth.login.failure');
+      expect(entry.target).toBe('unknown-account');
+    });
+
+    it('rejects a non-null user_id that does not exist', async () => {
+      await expect(
+        db.auditLog.create({
+          data: {
+            userId: randomUUID(),
+            action: 'auth.login.failure',
+            target: 'nonexistent',
+          },
+        }),
+      ).rejects.toSatisfy((err: unknown) => getPrismaCode(err) === 'P2003');
+    });
+
+    it('rejects deleting a user that has audit_log rows', async () => {
+      const user = await db.user.create({
+        data: {
+          email: `audit-user-${randomUUID()}@example.com`,
+          passwordHash: '!locked-no-login',
+          role: 'reviewer',
+        },
+      });
+      await db.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'auth.login.success',
+          target: user.id,
+        },
+      });
+
+      await expect(db.user.delete({ where: { id: user.id } })).rejects.toSatisfy(
+        (err: unknown) => getPrismaCode(err) === 'P2003',
+      );
+    });
+  });
 });

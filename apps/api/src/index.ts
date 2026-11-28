@@ -1,3 +1,4 @@
+import { createDbClient } from '@grader/db';
 import { createLogger, loadConfig, ConfigError } from '@grader/shared';
 import { createApp } from './app.js';
 
@@ -16,9 +17,17 @@ try {
 }
 
 const logger = createLogger('api', config.LOG_LEVEL);
+const db = createDbClient(config.DATABASE_URL);
 
 // --- Start server ---
-const app = createApp();
+const app = createApp({
+  auth: {
+    db,
+    jwtSecret: config.JWT_SECRET,
+    tokenTtlSeconds: config.JWT_TTL_SECONDS,
+    logger,
+  },
+});
 
 const server = app.listen(config.PORT, () => {
   logger.info({ port: config.PORT }, 'API server listening');
@@ -28,7 +37,9 @@ const server = app.listen(config.PORT, () => {
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Received shutdown signal, closing server');
   server.close(() => {
-    process.exit(0);
+    void db.$disconnect().finally(() => {
+      process.exit(0);
+    });
   });
 }
 
