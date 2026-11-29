@@ -3,6 +3,14 @@ import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
 import type { PrismaClient } from '@grader/db';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { createAuthMiddleware } from './auth-middleware.js';
+
+export {
+  createAuthMiddleware,
+  type AuthenticatedUser,
+  type AuthMiddleware,
+  type AuthMiddlewareDeps,
+} from './auth-middleware.js';
 
 export interface AuthLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
@@ -54,8 +62,31 @@ export function createApp(options?: CreateAppOptions): express.Express {
   if (options?.auth) {
     const deps = options.auth;
     const verifyFn = deps.verifyPassword ?? verifyPassword;
+    const { requireAuth } = createAuthMiddleware({
+      db: deps.db,
+      jwtSecret: deps.jwtSecret,
+      logger: deps.logger,
+    });
     // Precomputed once at startup so unknown-account requests perform identical Argon2id work.
     const dummyHashPromise = hashPassword(randomBytes(32).toString('hex'));
+
+    app.get('/auth/me', requireAuth, (req, res) => {
+      const user = req.user;
+      if (!user) {
+        res
+          .status(401)
+          .set('WWW-Authenticate', 'Bearer')
+          .set('Cache-Control', 'no-store')
+          .json({ error: 'unauthorized' });
+        return;
+      }
+
+      res.status(200).set('Cache-Control', 'no-store').json({
+        id: user.id,
+        email: user.email,
+        role: user.role,
+      });
+    });
 
     app.post('/auth/login', async (req, res) => {
       res.set('Cache-Control', 'no-store');
