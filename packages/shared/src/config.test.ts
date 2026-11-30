@@ -5,6 +5,7 @@ const validEnv = {
   DATABASE_URL: 'postgres://x',
   REDIS_URL: 'redis://x',
   JWT_SECRET: '0123456789abcdef0123456789abcdef',
+  GITHUB_WEBHOOK_SECRET: 'fedcba9876543210fedcba9876543210',
 };
 
 describe('loadConfig', () => {
@@ -45,6 +46,7 @@ describe('loadConfig', () => {
       expect(message).toContain('DATABASE_URL');
       expect(message).toContain('REDIS_URL');
       expect(message).toContain('JWT_SECRET');
+      expect(message).toContain('GITHUB_WEBHOOK_SECRET');
     }
   });
 
@@ -78,6 +80,33 @@ describe('loadConfig', () => {
     const exactSecret = 'a'.repeat(32);
     const config = loadConfig({ ...validEnv, JWT_SECRET: exactSecret });
     expect(config.JWT_SECRET).toBe(exactSecret);
+  });
+
+  it('throws ConfigError when GITHUB_WEBHOOK_SECRET is missing', () => {
+    const { GITHUB_WEBHOOK_SECRET: _, ...envWithoutWebhookSecret } = validEnv;
+    expect(() => loadConfig(envWithoutWebhookSecret)).toThrow(ConfigError);
+    expect(() => loadConfig(envWithoutWebhookSecret)).toThrow('GITHUB_WEBHOOK_SECRET');
+  });
+
+  it('rejects a 31-character GITHUB_WEBHOOK_SECRET and does not include the secret value in the error', () => {
+    const shortSecret = 'short-webhook-secret-31-chars-x';
+    expect(shortSecret).toHaveLength(31);
+
+    try {
+      loadConfig({ ...validEnv, GITHUB_WEBHOOK_SECRET: shortSecret });
+      expect.fail('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const message = (err as ConfigError).message;
+      expect(message).toContain('GITHUB_WEBHOOK_SECRET');
+      expect(message).not.toContain(shortSecret);
+    }
+  });
+
+  it('accepts a 32-character GITHUB_WEBHOOK_SECRET', () => {
+    const exactSecret = 'b'.repeat(32);
+    const config = loadConfig({ ...validEnv, GITHUB_WEBHOOK_SECRET: exactSecret });
+    expect(config.GITHUB_WEBHOOK_SECRET).toBe(exactSecret);
   });
 
   it('rejects non-numeric JWT_TTL_SECONDS', () => {

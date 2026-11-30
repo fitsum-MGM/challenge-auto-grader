@@ -6,6 +6,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
 import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
+import { verifyGithubSignature } from './github-signature.js';
 
 export {
   createAuthMiddleware,
@@ -35,8 +36,23 @@ export interface AuthDeps {
   rateLimit?: LoginRateLimitOptions;
 }
 
+export interface WebhookOptions {
+  secret: string;
+  logger: AuthLogger;
+}
+
 export interface CreateAppOptions {
   auth?: AuthDeps;
+  webhook?: WebhookOptions;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sanitizeDeliveryId(raw: string | undefined): string {
+  if (typeof raw === 'string' && UUID_REGEX.test(raw)) {
+    return raw;
+  }
+  return 'invalid';
 }
 
 const loginBodySchema = z.object({
@@ -79,6 +95,67 @@ export function createApp(options?: CreateAppOptions): express.Express {
       referrerPolicy: { policy: 'no-referrer' },
     }),
   );
+
+  if (options?.webhook) {
+    const webhook = options.webhook;
+    app.post('/webhooks/github', express.raw({ type: () => true, limit: '1mb' }), (req, res) => {
+      res.set('Cache-Control', 'no-store');
+
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const deliveryId = sanitizeDeliveryId(req.get('x-github-delivery'));
+      const signatureHeader = req.get('x-hub-signature-256');
+
+      if (!verifyGithubSignature(rawBody, signatureHeader, webhook.secret)) {
+        webhook.logger.warn(
+          { deliveryId, outcome: 'invalid_signature' },
+          'GitHub webhook signature verification failed',
+        );
+        res.status(401).json({ error: 'invalid_signature' });
+        return;
+      }
+
+      if (!req.is('application/json')) {
+        webhook.logger.info(
+          { deliveryId, outcome: 'unsupported_media_type' },
+          'GitHub webhook rejected due to unsupported media type',
+        );
+        res.status(415).json({ error: 'unsupported_media_type' });
+        return;
+      }
+
+      let payload: unknown;
+      try {
+        payload = JSON.parse(rawBody.toString('utf8'));
+      } catch {
+        webhook.logger.info(
+          { deliveryId, outcome: 'invalid_payload' },
+          'GitHub webhook rejected due to invalid JSON payload',
+        );
+        res.status(400).json({ error: 'invalid_payload' });
+        return;
+      }
+
+      if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        webhook.logger.info(
+          { deliveryId, outcome: 'invalid_payload' },
+          'GitHub webhook rejected due to non-object JSON payload',
+        );
+        res.status(400).json({ error: 'invalid_payload' });
+        return;
+      }
+
+      const event = req.get('x-github-event');
+      if (event === 'ping') {
+        webhook.logger.info({ deliveryId, outcome: 'pong' }, 'GitHub webhook ping event handled');
+        res.status(200).json({ status: 'pong' });
+        return;
+      }
+
+      webhook.logger.info({ deliveryId, outcome: 'ignored' }, 'GitHub webhook event ignored');
+      res.status(202).json({ status: 'ignored' });
+    });
+  }
+
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/health', (_req, res) => {
@@ -276,7 +353,7 @@ export function createApp(options?: CreateAppOptions): express.Express {
 
   // Final error-handling middleware: generic JSON only, never stack traces or request bodies.
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-    if (req.path === '/auth/login') {
+    if (req.path === '/auth/login' || req.path === '/webhooks/github') {
       res.set('Cache-Control', 'no-store');
     }
 
@@ -290,7 +367,8 @@ export function createApp(options?: CreateAppOptions): express.Express {
       return;
     }
 
-    options?.auth?.logger.error(
+    const logger = options?.auth?.logger ?? options?.webhook?.logger;
+    logger?.error(
       {
         method: req.method,
         path: req.path,
