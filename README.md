@@ -22,6 +22,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
+See [docs/github-setup.md](docs/github-setup.md) to configure GitHub webhook intake locally.
+
 ### Check health
 
 ```bash
