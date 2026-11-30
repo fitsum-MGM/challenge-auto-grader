@@ -32,6 +32,10 @@ const app = createApp({
       trustProxy: config.TRUST_PROXY,
     },
   },
+  webhook: {
+    secret: config.GITHUB_WEBHOOK_SECRET,
+    logger,
+  },
 });
 
 const server = app.listen(config.PORT, () => {
