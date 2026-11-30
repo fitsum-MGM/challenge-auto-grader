@@ -1,7 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
 import type { PrismaClient } from '@grader/db';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import helmet from 'helmet';
 import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
 
@@ -18,12 +20,19 @@ export interface AuthLogger {
   error(obj: Record<string, unknown>, msg?: string): void;
 }
 
+export interface LoginRateLimitOptions {
+  max?: number;
+  windowSeconds?: number;
+  trustProxy?: number;
+}
+
 export interface AuthDeps {
   db: PrismaClient;
   jwtSecret: string;
   tokenTtlSeconds: number;
   logger: AuthLogger;
   verifyPassword?: typeof verifyPassword;
+  rateLimit?: LoginRateLimitOptions;
 }
 
 export interface CreateAppOptions {
@@ -53,6 +62,23 @@ function isBodyParserError(err: unknown, expectedType: string, expectedStatus: n
  */
 export function createApp(options?: CreateAppOptions): express.Express {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(
+    helmet({
+      // Differs from helmet's default CSP (useDefaults: true with 'self' allowances):
+      // JSON API serves no HTML/scripts/assets, so lock down all resource loading and framing.
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          'default-src': ["'none'"],
+          'frame-ancestors': ["'none'"],
+        },
+      },
+      // Differs from helmet's default SAMEORIGIN: JSON API responses must never be framed.
+      xFrameOptions: { action: 'deny' },
+      referrerPolicy: { policy: 'no-referrer' },
+    }),
+  );
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/health', (_req, res) => {
@@ -62,6 +88,60 @@ export function createApp(options?: CreateAppOptions): express.Express {
   if (options?.auth) {
     const deps = options.auth;
     const verifyFn = deps.verifyPassword ?? verifyPassword;
+    const maxAttempts = deps.rateLimit?.max ?? 10;
+    const windowSeconds = deps.rateLimit?.windowSeconds ?? 900;
+    const windowMs = windowSeconds * 1000;
+    const trustProxy = deps.rateLimit?.trustProxy ?? 0;
+
+    app.set('trust proxy', trustProxy > 0 ? trustProxy : false);
+
+    const onRateLimited = (req: Request, res: Response): void => {
+      res.set('Cache-Control', 'no-store');
+      if (!res.getHeader('Retry-After')) {
+        res.set('Retry-After', String(windowSeconds));
+      }
+      deps.logger.warn({ clientIp: req.ip, outcome: 'rate_limited' }, 'Login rate limit exceeded');
+      res.status(429).json({ error: 'too_many_requests' });
+    };
+
+    // When TRUST_PROXY=0, Express intentionally ignores X-Forwarded-For; disable only
+    // xForwardedForHeader so untrusted clients sending that header do not trigger ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+    const rateLimitValidate = trustProxy === 0 ? { xForwardedForHeader: false } : undefined;
+
+    const clientLoginLimiter = rateLimit({
+      windowMs,
+      limit: maxAttempts,
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+      validate: rateLimitValidate,
+      handler: onRateLimited,
+    });
+
+    const getNormalizedEmail = (req: Request): string | null => {
+      if (typeof req.body !== 'object' || req.body === null) {
+        return null;
+      }
+      const rawEmail = (req.body as { email?: unknown }).email;
+      if (typeof rawEmail !== 'string') {
+        return null;
+      }
+      const normalized = rawEmail.trim().toLowerCase();
+      return normalized.length > 0 ? normalized : null;
+    };
+
+    const accountLoginLimiter = rateLimit({
+      windowMs,
+      limit: maxAttempts,
+      skipSuccessfulRequests: true,
+      skip: (req) => getNormalizedEmail(req) === null,
+      keyGenerator: (req) => {
+        const email = getNormalizedEmail(req) ?? '';
+        return createHash('sha256').update(email).digest('hex');
+      },
+      validate: rateLimitValidate,
+      handler: onRateLimited,
+    });
+
     const { requireAuth } = createAuthMiddleware({
       db: deps.db,
       jwtSecret: deps.jwtSecret,
@@ -88,7 +168,7 @@ export function createApp(options?: CreateAppOptions): express.Express {
       });
     });
 
-    app.post('/auth/login', async (req, res) => {
+    app.post('/auth/login', clientLoginLimiter, accountLoginLimiter, async (req, res) => {
       res.set('Cache-Control', 'no-store');
 
       const parsed = loginBodySchema.safeParse(req.body);

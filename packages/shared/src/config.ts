@@ -24,6 +24,24 @@ const configSchema = z.object({
     .min(60, 'JWT_TTL_SECONDS must be between 60 and 86400')
     .max(86400, 'JWT_TTL_SECONDS must be between 60 and 86400')
     .default(900),
+  LOGIN_RATE_LIMIT_MAX: z.coerce
+    .number()
+    .int('LOGIN_RATE_LIMIT_MAX must be an integer')
+    .min(1, 'LOGIN_RATE_LIMIT_MAX must be between 1 and 100')
+    .max(100, 'LOGIN_RATE_LIMIT_MAX must be between 1 and 100')
+    .default(10),
+  LOGIN_RATE_LIMIT_WINDOW_SECONDS: z.coerce
+    .number()
+    .int('LOGIN_RATE_LIMIT_WINDOW_SECONDS must be an integer')
+    .min(1, 'LOGIN_RATE_LIMIT_WINDOW_SECONDS must be between 1 and 86400')
+    .max(86400, 'LOGIN_RATE_LIMIT_WINDOW_SECONDS must be between 1 and 86400')
+    .default(900),
+  TRUST_PROXY: z.coerce
+    .number()
+    .int('TRUST_PROXY must be an integer')
+    .min(0, 'TRUST_PROXY must be between 0 and 10')
+    .max(10, 'TRUST_PROXY must be between 0 and 10')
+    .default(0),
 });
 
 export type Config = z.infer<typeof configSchema>;

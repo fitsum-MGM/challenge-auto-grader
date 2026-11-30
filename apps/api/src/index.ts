@@ -26,6 +26,11 @@ const app = createApp({
     jwtSecret: config.JWT_SECRET,
     tokenTtlSeconds: config.JWT_TTL_SECONDS,
     logger,
+    rateLimit: {
+      max: config.LOGIN_RATE_LIMIT_MAX,
+      windowSeconds: config.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+      trustProxy: config.TRUST_PROXY,
+    },
   },
 });
 

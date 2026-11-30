@@ -87,3 +87,25 @@ docker compose down -v
 ```bash
 TEST_DATABASE_URL="postgresql://grader:changeme_local_dev_only@127.0.0.1:5433/grader_test" npm test
 ```
+
+## Security
+
+### Login rate limiting
+
+`POST /auth/login` enforces two independent rate limiters that count only failed attempts (`status >= 400`); successful logins do not count toward the limit:
+
+- **Per-client limiter:** keyed by `req.ip`.
+- **Per-account limiter:** keyed by the SHA-256 hash of the trimmed, lowercased `email` (applied whether or not the account exists).
+
+Configure the limits via environment variables:
+
+- `LOGIN_RATE_LIMIT_MAX`: failed attempts allowed per window (`1..100`, default `10`).
+- `LOGIN_RATE_LIMIT_WINDOW_SECONDS`: window length in seconds (`1..86400`, default `900`).
+
+### Trust proxy (`TRUST_PROXY`)
+
+`TRUST_PROXY` sets Express's `trust proxy` hop count (`0..10`, default `0`). When `0`, `X-Forwarded-For` is ignored and `req.ip` comes from the direct TCP socket. Set `TRUST_PROXY` to match the exact number of trusted reverse proxies in front of the API in your deployment—too low causes all clients behind a proxy to share one IP bucket, and too high lets clients spoof `X-Forwarded-For` to bypass per-IP rate limiting.
+
+### In-memory limiter limitation
+
+The current login rate limiter uses an in-memory store per API process. Counters reset on process restart and are not shared across multiple API instances; a Redis-backed store is planned for multi-instance deployments.

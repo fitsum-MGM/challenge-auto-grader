@@ -21,6 +21,9 @@ describe('loadConfig', () => {
     expect(config.PORT).toBe(3000);
     expect(config.LOG_LEVEL).toBe('info');
     expect(config.JWT_TTL_SECONDS).toBe(900);
+    expect(config.LOGIN_RATE_LIMIT_MAX).toBe(10);
+    expect(config.LOGIN_RATE_LIMIT_WINDOW_SECONDS).toBe(900);
+    expect(config.TRUST_PROXY).toBe(0);
   });
 
   it('throws ConfigError when DATABASE_URL is missing', () => {
@@ -82,5 +85,47 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...validEnv, JWT_TTL_SECONDS: 'not-a-number' })).toThrow(
       'JWT_TTL_SECONDS',
     );
+  });
+
+  it('validates LOGIN_RATE_LIMIT_MAX bounds and rejects non-numeric values', () => {
+    expect(loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_MAX: '1' }).LOGIN_RATE_LIMIT_MAX).toBe(1);
+    expect(loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_MAX: '100' }).LOGIN_RATE_LIMIT_MAX).toBe(100);
+
+    for (const bad of ['0', '101', 'abc']) {
+      expect(() => loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_MAX: bad })).toThrow(ConfigError);
+      expect(() => loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_MAX: bad })).toThrow(
+        'LOGIN_RATE_LIMIT_MAX',
+      );
+    }
+  });
+
+  it('validates LOGIN_RATE_LIMIT_WINDOW_SECONDS bounds and rejects non-numeric values', () => {
+    expect(
+      loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_WINDOW_SECONDS: '1' })
+        .LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    ).toBe(1);
+    expect(
+      loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_WINDOW_SECONDS: '86400' })
+        .LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    ).toBe(86400);
+
+    for (const bad of ['0', '86401', 'abc']) {
+      expect(() => loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_WINDOW_SECONDS: bad })).toThrow(
+        ConfigError,
+      );
+      expect(() => loadConfig({ ...validEnv, LOGIN_RATE_LIMIT_WINDOW_SECONDS: bad })).toThrow(
+        'LOGIN_RATE_LIMIT_WINDOW_SECONDS',
+      );
+    }
+  });
+
+  it('validates TRUST_PROXY bounds and rejects non-numeric values', () => {
+    expect(loadConfig({ ...validEnv, TRUST_PROXY: '0' }).TRUST_PROXY).toBe(0);
+    expect(loadConfig({ ...validEnv, TRUST_PROXY: '10' }).TRUST_PROXY).toBe(10);
+
+    for (const bad of ['-1', '11', 'abc']) {
+      expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow(ConfigError);
+      expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow('TRUST_PROXY');
+    }
   });
 });
