@@ -58,6 +58,18 @@ export default tseslint.config(
     },
   },
 
+  // ── Type-aware rules for packages/github ─────────────────────────────────
+  {
+    files: ['packages/github/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'packages/github/tsconfig.lint.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
   // ── Type-aware rules for packages/db ─────────────────────────────────────
   {
     files: ['packages/db/src/**/*.ts'],

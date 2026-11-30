@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Generated Prisma client
 packages/db/src/generated/
+
+# Private keys
+*.pem
