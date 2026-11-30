@@ -42,7 +42,7 @@ function headersWithoutDate(headers: Record<string, unknown>): Record<string, un
 describe('POST /webhooks/github', () => {
   it('returns 200 { status: pong } for a validly signed ping event', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const body = JSON.stringify({ zen: 'Responsive is better than fast.' });
     const sig = signPayload(body);
@@ -62,7 +62,7 @@ describe('POST /webhooks/github', () => {
 
   it('returns 401 invalid_signature when signature header is missing', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
 
     const res = await request(app)
@@ -78,7 +78,7 @@ describe('POST /webhooks/github', () => {
 
   it('returns identical 401 status, body, and headers for wrong secret, tampered body, and malformed signature', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const originalBody = '{"zen":"original"}';
 
@@ -122,7 +122,7 @@ describe('POST /webhooks/github', () => {
 
   it('rejects a signature computed over re-serialized JSON with different whitespace', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const rawBody = '{  "zen" :  "whitespace matters"  }';
     const reserialized = JSON.stringify(JSON.parse(rawBody));
@@ -141,7 +141,7 @@ describe('POST /webhooks/github', () => {
 
   it('returns 415 unsupported_media_type for valid signature with Content-Type text/plain', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const body = '{"zen":"plain"}';
 
@@ -158,7 +158,7 @@ describe('POST /webhooks/github', () => {
 
   it('returns 400 invalid_payload for valid signature and invalid JSON', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const body = '{not-valid-json';
 
@@ -175,7 +175,7 @@ describe('POST /webhooks/github', () => {
 
   it('returns 413 for a body over 1 MB', async () => {
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const oversized = Buffer.alloc(1024 * 1024 + 1, 'a');
 
@@ -204,14 +204,14 @@ describe('POST /webhooks/github', () => {
         tokenTtlSeconds: 900,
         logger: createSilentLogger(),
       },
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
     const body = JSON.stringify({ action: 'opened', number: 42 });
 
     const res = await request(app)
       .post('/webhooks/github')
       .set('Content-Type', 'application/json')
-      .set('X-GitHub-Event', 'pull_request')
+      .set('X-GitHub-Event', 'push')
       .set('X-Hub-Signature-256', signPayload(body))
       .send(body);
 
@@ -224,7 +224,7 @@ describe('POST /webhooks/github', () => {
   it('never logs the secret, signature header, or body, and sanitizes delivery id', async () => {
     const { logger, entries } = createCapturingLogger();
     const app = createApp({
-      webhook: { secret: WEBHOOK_SECRET, logger },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger },
     });
     const secretPayloadMarker = 'super-sensitive-payload-marker-xyz';
     const body = JSON.stringify({ secretField: secretPayloadMarker });
@@ -275,7 +275,7 @@ describe('POST /webhooks/github', () => {
         tokenTtlSeconds: 900,
         logger: createSilentLogger(),
       },
-      webhook: { secret: WEBHOOK_SECRET, logger: createSilentLogger() },
+      webhook: { db: {} as PrismaClient, secret: WEBHOOK_SECRET, logger: createSilentLogger() },
     });
 
     const healthRes = await request(app).get('/health');
