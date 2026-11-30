@@ -18,6 +18,7 @@ const configSchema = z.object({
   REDIS_URL: z.string().min(1, 'REDIS_URL must not be empty'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  GITHUB_WEBHOOK_SECRET: z.string().min(32, 'GITHUB_WEBHOOK_SECRET must be at least 32 characters'),
   JWT_TTL_SECONDS: z.coerce
     .number()
     .int('JWT_TTL_SECONDS must be an integer')
