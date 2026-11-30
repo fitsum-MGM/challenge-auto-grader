@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
-import type { PrismaClient } from '@grader/db';
+import { createSubmissionRepository, Prisma, type PrismaClient } from '@grader/db';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -37,6 +37,7 @@ export interface AuthDeps {
 }
 
 export interface WebhookOptions {
+  db: PrismaClient;
   secret: string;
   logger: AuthLogger;
 }
@@ -47,6 +48,55 @@ export interface CreateAppOptions {
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GITHUB_LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GITHUB_REPO_REGEX = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const HANDLED_PR_ACTIONS = new Set(['opened', 'synchronize', 'reopened']);
+
+const pullRequestPayloadSchema = z.object({
+  action: z.string().min(1),
+  number: z.number().int().min(1).max(1_000_000_000),
+  pull_request: z.object({
+    head: z.object({
+      sha: z.string().regex(/^[0-9a-f]{40}$/),
+    }),
+    user: z.object({
+      login: z.string().min(1).max(100),
+      type: z.string().min(1),
+    }),
+  }),
+  repository: z.object({
+    full_name: z
+      .string()
+      .regex(GITHUB_REPO_REGEX)
+      .refine((value) => !value.includes('..')),
+  }),
+});
+
+async function findOrCreateCandidate(db: PrismaClient, login: string) {
+  const githubUsername = login.toLowerCase();
+  const existing = await db.candidate.findUnique({
+    where: { githubUsername },
+  });
+  if (existing) {
+    return existing;
+  }
+
+  try {
+    return await db.candidate.create({
+      data: { githubUsername },
+    });
+  } catch (err: unknown) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      const raced = await db.candidate.findUnique({
+        where: { githubUsername },
+      });
+      if (raced) {
+        return raced;
+      }
+    }
+    throw err;
+  }
+}
 
 function sanitizeDeliveryId(raw: string | undefined): string {
   if (typeof raw === 'string' && UUID_REGEX.test(raw)) {
@@ -98,62 +148,161 @@ export function createApp(options?: CreateAppOptions): express.Express {
 
   if (options?.webhook) {
     const webhook = options.webhook;
-    app.post('/webhooks/github', express.raw({ type: () => true, limit: '1mb' }), (req, res) => {
-      res.set('Cache-Control', 'no-store');
+    const submissionRepo = createSubmissionRepository(webhook.db);
+    app.post(
+      '/webhooks/github',
+      express.raw({ type: () => true, limit: '1mb' }),
+      async (req, res) => {
+        res.set('Cache-Control', 'no-store');
 
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      const deliveryId = sanitizeDeliveryId(req.get('x-github-delivery'));
-      const signatureHeader = req.get('x-hub-signature-256');
+        const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        const deliveryId = sanitizeDeliveryId(req.get('x-github-delivery'));
+        const signatureHeader = req.get('x-hub-signature-256');
 
-      if (!verifyGithubSignature(rawBody, signatureHeader, webhook.secret)) {
-        webhook.logger.warn(
-          { deliveryId, outcome: 'invalid_signature' },
-          'GitHub webhook signature verification failed',
-        );
-        res.status(401).json({ error: 'invalid_signature' });
-        return;
-      }
+        if (!verifyGithubSignature(rawBody, signatureHeader, webhook.secret)) {
+          webhook.logger.warn(
+            { deliveryId, outcome: 'invalid_signature' },
+            'GitHub webhook signature verification failed',
+          );
+          res.status(401).json({ error: 'invalid_signature' });
+          return;
+        }
 
-      if (!req.is('application/json')) {
-        webhook.logger.info(
-          { deliveryId, outcome: 'unsupported_media_type' },
-          'GitHub webhook rejected due to unsupported media type',
-        );
-        res.status(415).json({ error: 'unsupported_media_type' });
-        return;
-      }
+        if (!req.is('application/json')) {
+          webhook.logger.info(
+            { deliveryId, outcome: 'unsupported_media_type' },
+            'GitHub webhook rejected due to unsupported media type',
+          );
+          res.status(415).json({ error: 'unsupported_media_type' });
+          return;
+        }
 
-      let payload: unknown;
-      try {
-        payload = JSON.parse(rawBody.toString('utf8'));
-      } catch {
-        webhook.logger.info(
-          { deliveryId, outcome: 'invalid_payload' },
-          'GitHub webhook rejected due to invalid JSON payload',
-        );
-        res.status(400).json({ error: 'invalid_payload' });
-        return;
-      }
+        let payload: unknown;
+        try {
+          payload = JSON.parse(rawBody.toString('utf8'));
+        } catch {
+          webhook.logger.info(
+            { deliveryId, outcome: 'invalid_payload' },
+            'GitHub webhook rejected due to invalid JSON payload',
+          );
+          res.status(400).json({ error: 'invalid_payload' });
+          return;
+        }
 
-      if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
-        webhook.logger.info(
-          { deliveryId, outcome: 'invalid_payload' },
-          'GitHub webhook rejected due to non-object JSON payload',
-        );
-        res.status(400).json({ error: 'invalid_payload' });
-        return;
-      }
+        if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+          webhook.logger.info(
+            { deliveryId, outcome: 'invalid_payload' },
+            'GitHub webhook rejected due to non-object JSON payload',
+          );
+          res.status(400).json({ error: 'invalid_payload' });
+          return;
+        }
 
-      const event = req.get('x-github-event');
-      if (event === 'ping') {
-        webhook.logger.info({ deliveryId, outcome: 'pong' }, 'GitHub webhook ping event handled');
-        res.status(200).json({ status: 'pong' });
-        return;
-      }
+        const event = req.get('x-github-event');
+        if (event === 'ping') {
+          webhook.logger.info({ deliveryId, outcome: 'pong' }, 'GitHub webhook ping event handled');
+          res.status(200).json({ status: 'pong' });
+          return;
+        }
 
-      webhook.logger.info({ deliveryId, outcome: 'ignored' }, 'GitHub webhook event ignored');
-      res.status(202).json({ status: 'ignored' });
-    });
+        if (event !== 'pull_request') {
+          webhook.logger.info({ deliveryId, outcome: 'ignored' }, 'GitHub webhook event ignored');
+          res.status(202).json({ status: 'ignored' });
+          return;
+        }
+
+        const parsedPayload = pullRequestPayloadSchema.safeParse(payload);
+        if (!parsedPayload.success) {
+          webhook.logger.info(
+            { deliveryId, outcome: 'invalid_payload' },
+            'GitHub pull_request webhook failed schema validation',
+          );
+          res.status(400).json({ error: 'invalid_payload' });
+          return;
+        }
+
+        const prData = parsedPayload.data;
+        const { login, type } = prData.pull_request.user;
+
+        if (type === 'Bot' || login.endsWith('[bot]')) {
+          webhook.logger.info(
+            { deliveryId, action: prData.action, outcome: 'ignored' },
+            'GitHub pull_request webhook ignored for bot author',
+          );
+          res.status(202).json({ status: 'ignored' });
+          return;
+        }
+
+        if (!GITHUB_LOGIN_REGEX.test(login)) {
+          webhook.logger.info(
+            { deliveryId, outcome: 'invalid_payload' },
+            'GitHub pull_request webhook rejected due to invalid author login',
+          );
+          res.status(400).json({ error: 'invalid_payload' });
+          return;
+        }
+
+        if (!HANDLED_PR_ACTIONS.has(prData.action)) {
+          webhook.logger.info(
+            { deliveryId, action: prData.action, outcome: 'ignored' },
+            'GitHub pull_request webhook action ignored',
+          );
+          res.status(202).json({ status: 'ignored' });
+          return;
+        }
+
+        try {
+          const challenge = await webhook.db.challenge.findFirst({
+            where: {
+              repo: {
+                equals: prData.repository.full_name,
+                mode: 'insensitive',
+              },
+            },
+          });
+
+          if (!challenge) {
+            webhook.logger.info(
+              { deliveryId, action: prData.action, outcome: 'ignored' },
+              'GitHub pull_request webhook ignored for unregistered repository',
+            );
+            res.status(202).json({ status: 'ignored' });
+            return;
+          }
+
+          const candidate = await findOrCreateCandidate(webhook.db, login);
+          const { created } = await submissionRepo.intake({
+            challengeId: challenge.id,
+            candidateId: candidate.id,
+            prNumber: prData.number,
+            commitSha: prData.pull_request.head.sha,
+          });
+
+          webhook.logger.info(
+            {
+              deliveryId,
+              action: prData.action,
+              challengeId: challenge.id,
+              candidateId: candidate.id,
+              created,
+              outcome: 'accepted',
+            },
+            'GitHub pull_request webhook accepted',
+          );
+          res.status(202).json({ status: 'accepted' });
+        } catch (err: unknown) {
+          webhook.logger.error(
+            {
+              deliveryId,
+              action: prData.action,
+              errorType: err instanceof Error ? err.name : 'Error',
+            },
+            'Database error processing GitHub pull_request webhook',
+          );
+          res.status(500).json({ error: 'internal_error' });
+        }
+      },
+    );
   }
 
   app.use(express.json({ limit: '10kb' }));

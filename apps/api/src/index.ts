@@ -33,6 +33,7 @@ const app = createApp({
     },
   },
   webhook: {
+    db,
     secret: config.GITHUB_WEBHOOK_SECRET,
     logger,
   },
