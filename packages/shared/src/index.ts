@@ -1,4 +1,10 @@
-export { ConfigError, loadConfig, type Config } from './config.js';
+export {
+  ConfigError,
+  loadConfig,
+  loadWorkerConfig,
+  type Config,
+  type WorkerConfig,
+} from './config.js';
 
 import pino from 'pino';
 

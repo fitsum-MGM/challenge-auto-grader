@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, loadConfig, loadWorkerConfig } from './config.js';
 
 const validEnv = {
   DATABASE_URL: 'postgres://x',
@@ -155,6 +155,61 @@ describe('loadConfig', () => {
     for (const bad of ['-1', '11', 'abc']) {
       expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow(ConfigError);
       expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow('TRUST_PROXY');
+    }
+  });
+});
+
+const validWorkerEnv = {
+  DATABASE_URL: 'postgres://x',
+  REDIS_URL: 'redis://x',
+};
+
+describe('loadWorkerConfig', () => {
+  it('succeeds without API-only secrets and applies defaults', () => {
+    const config = loadWorkerConfig(validWorkerEnv);
+
+    expect(config.NODE_ENV).toBe('development');
+    expect(config.LOG_LEVEL).toBe('info');
+    expect(config.DATABASE_URL).toBe('postgres://x');
+    expect(config.REDIS_URL).toBe('redis://x');
+    expect(config.WORKER_CONCURRENCY).toBe(2);
+  });
+
+  it('accepts WORKER_CONCURRENCY bounds 1 and 16', () => {
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, WORKER_CONCURRENCY: '1' }).WORKER_CONCURRENCY,
+    ).toBe(1);
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, WORKER_CONCURRENCY: '16' }).WORKER_CONCURRENCY,
+    ).toBe(16);
+  });
+
+  it('rejects WORKER_CONCURRENCY out of bounds, non-integer, or non-numeric', () => {
+    for (const bad of ['0', '-1', '17', '1.5', 'abc', '']) {
+      expect(() => loadWorkerConfig({ ...validWorkerEnv, WORKER_CONCURRENCY: bad })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+
+  it('lists every missing/invalid variable by name and never prints values', () => {
+    const secretUrl = 'redis://super-secret-password@host:6379';
+    try {
+      loadWorkerConfig({
+        DATABASE_URL: '',
+        REDIS_URL: '',
+        WORKER_CONCURRENCY: 'not-a-number',
+        EXTRA_SECRET: secretUrl,
+      });
+      expect.fail('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const message = (err as ConfigError).message;
+      expect(message).toContain('DATABASE_URL');
+      expect(message).toContain('REDIS_URL');
+      expect(message).toContain('WORKER_CONCURRENCY');
+      expect(message).not.toContain('not-a-number');
+      expect(message).not.toContain(secretUrl);
     }
   });
 });
