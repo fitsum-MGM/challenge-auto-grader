@@ -32,9 +32,12 @@ export interface SubmissionJobData {
 export interface CreateSubmissionQueueOptions {
   redisUrl: string;
   prefix?: string;
+  backoffDelayMs?: number;
 }
 
 export interface SubmissionQueue extends SubmissionEnqueuer {
+  getSubmissionJobState(id: string): Promise<string | null>;
+  removeSubmissionJob(id: string): Promise<void>;
   close(): Promise<void>;
   queue: Queue<SubmissionJobData>;
 }
@@ -44,6 +47,7 @@ export interface SubmissionQueue extends SubmissionEnqueuer {
  * Never logs the Redis URL.
  */
 export function createSubmissionQueue(options: CreateSubmissionQueueOptions): SubmissionQueue {
+  const backoffDelayMs = options.backoffDelayMs ?? SUBMISSION_JOB_BACKOFF_DELAY_MS;
   const queue = new Queue<SubmissionJobData>(SUBMISSION_QUEUE_NAME, {
     connection: {
       url: options.redisUrl,
@@ -71,7 +75,7 @@ export function createSubmissionQueue(options: CreateSubmissionQueueOptions): Su
           attempts: SUBMISSION_JOB_ATTEMPTS,
           backoff: {
             type: 'exponential',
-            delay: SUBMISSION_JOB_BACKOFF_DELAY_MS,
+            delay: backoffDelayMs,
           },
           removeOnComplete: {
             age: SUBMISSION_JOB_COMPLETE_MAX_AGE_SECONDS,
@@ -82,6 +86,26 @@ export function createSubmissionQueue(options: CreateSubmissionQueueOptions): Su
           },
         },
       );
+    },
+    async getSubmissionJobState(id: string): Promise<string | null> {
+      if (!UUID_REGEX.test(id)) {
+        throw new InvalidSubmissionIdError();
+      }
+      const job = await queue.getJob(id);
+      if (!job) {
+        return null;
+      }
+      const state = await job.getState();
+      return state === 'unknown' ? null : state;
+    },
+    async removeSubmissionJob(id: string): Promise<void> {
+      if (!UUID_REGEX.test(id)) {
+        throw new InvalidSubmissionIdError();
+      }
+      const job = await queue.getJob(id);
+      if (job) {
+        await job.remove();
+      }
     },
     async close(): Promise<void> {
       await queue.close();
