@@ -112,7 +112,7 @@ export default tseslint.config(
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        project: resolve(process.cwd(), 'apps/worker/tsconfig.json'),
+        project: resolve(process.cwd(), 'apps/worker/tsconfig.lint.json'),
         tsconfigRootDir: process.cwd(),
       },
     },
