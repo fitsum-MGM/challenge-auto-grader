@@ -58,6 +58,24 @@ const workerConfigSchema = z.object({
     .min(1, 'WORKER_CONCURRENCY must be between 1 and 16')
     .max(16, 'WORKER_CONCURRENCY must be between 1 and 16')
     .default(2),
+  JOB_TIMEOUT_SECONDS: z.coerce
+    .number()
+    .int('JOB_TIMEOUT_SECONDS must be an integer')
+    .min(1, 'JOB_TIMEOUT_SECONDS must be between 1 and 3600')
+    .max(3600, 'JOB_TIMEOUT_SECONDS must be between 1 and 3600')
+    .default(300),
+  RECONCILE_INTERVAL_SECONDS: z.coerce
+    .number()
+    .int('RECONCILE_INTERVAL_SECONDS must be an integer')
+    .min(5, 'RECONCILE_INTERVAL_SECONDS must be between 5 and 3600')
+    .max(3600, 'RECONCILE_INTERVAL_SECONDS must be between 5 and 3600')
+    .default(60),
+  RECONCILE_AFTER_SECONDS: z.coerce
+    .number()
+    .int('RECONCILE_AFTER_SECONDS must be an integer')
+    .min(5, 'RECONCILE_AFTER_SECONDS must be between 5 and 86400')
+    .max(86400, 'RECONCILE_AFTER_SECONDS must be between 5 and 86400')
+    .default(300),
 });
 
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;
