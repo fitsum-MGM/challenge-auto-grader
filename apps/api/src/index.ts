@@ -39,7 +39,12 @@ const app = createApp({
     secret: config.GITHUB_WEBHOOK_SECRET,
     logger,
     queue: submissionQueue,
+    submissionLimit: {
+      maxSubmissions: config.SUBMISSION_LIMIT_PER_HOUR,
+      windowSeconds: 3600,
+    },
   },
+  queueStats: submissionQueue,
 });
 
 const server = app.listen(config.PORT, () => {

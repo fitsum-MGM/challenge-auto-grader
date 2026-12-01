@@ -1,7 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
-import { createSubmissionRepository, Prisma, type PrismaClient } from '@grader/db';
-import type { SubmissionEnqueuer } from '@grader/queue';
+import {
+  createSubmissionRepository,
+  Prisma,
+  type PrismaClient,
+  type SubmissionStatus,
+} from '@grader/db';
+import type { SubmissionEnqueuer, SubmissionQueueStatsProvider } from '@grader/queue';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -37,17 +42,27 @@ export interface AuthDeps {
   rateLimit?: LoginRateLimitOptions;
 }
 
+export interface SubmissionLimitOptions {
+  maxSubmissions: number;
+  windowSeconds: number;
+}
+
 export interface WebhookOptions {
   db: PrismaClient;
   secret: string;
   logger: AuthLogger;
   queue?: SubmissionEnqueuer;
+  submissionLimit?: SubmissionLimitOptions;
 }
 
 export interface CreateAppOptions {
   auth?: AuthDeps;
   webhook?: WebhookOptions;
+  queueStats?: SubmissionQueueStatsProvider;
 }
+
+const DEFAULT_SUBMISSION_LIMIT = 20;
+const DEFAULT_SUBMISSION_WINDOW_SECONDS = 3600;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GITHUB_LOGIN_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -273,12 +288,38 @@ export function createApp(options?: CreateAppOptions): express.Express {
           }
 
           const candidate = await findOrCreateCandidate(webhook.db, login);
-          const { submission, created } = await submissionRepo.intake({
+          const maxSubmissions =
+            webhook.submissionLimit?.maxSubmissions ?? DEFAULT_SUBMISSION_LIMIT;
+          const windowSeconds =
+            webhook.submissionLimit?.windowSeconds ?? DEFAULT_SUBMISSION_WINDOW_SECONDS;
+
+          const intakeResult = await submissionRepo.intakeWithLimit({
             challengeId: challenge.id,
             candidateId: candidate.id,
             prNumber: prData.number,
             commitSha: prData.pull_request.head.sha,
+            maxSubmissions,
+            windowSeconds,
           });
+
+          if ('limited' in intakeResult) {
+            webhook.logger.warn(
+              {
+                deliveryId,
+                action: prData.action,
+                challengeId: challenge.id,
+                candidateId: candidate.id,
+                limit: maxSubmissions,
+                outcome: 'ignored',
+                reason: 'submission_limit_exceeded',
+              },
+              'GitHub pull_request webhook ignored due to per-candidate submission limit',
+            );
+            res.status(202).json({ status: 'ignored' });
+            return;
+          }
+
+          const { submission, created } = intakeResult;
 
           if (webhook.queue) {
             try {
@@ -388,13 +429,49 @@ export function createApp(options?: CreateAppOptions): express.Express {
       handler: onRateLimited,
     });
 
-    const { requireAuth } = createAuthMiddleware({
+    const { requireAuth, requireRole } = createAuthMiddleware({
       db: deps.db,
       jwtSecret: deps.jwtSecret,
       logger: deps.logger,
     });
     // Precomputed once at startup so unknown-account requests perform identical Argon2id work.
     const dummyHashPromise = hashPassword(randomBytes(32).toString('hex'));
+
+    if (options.queueStats) {
+      const queueStats = options.queueStats;
+      app.get('/queue/stats', requireAuth, requireRole('admin', 'reviewer'), async (_req, res) => {
+        res.set('Cache-Control', 'no-store');
+        try {
+          const [queue, grouped] = await Promise.all([
+            queueStats.getSubmissionQueueCounts(),
+            deps.db.submission.groupBy({
+              by: ['status'],
+              _count: { _all: true },
+            }),
+          ]);
+
+          const submissions: Record<SubmissionStatus, number> = {
+            queued: 0,
+            running: 0,
+            completed: 0,
+            failed: 0,
+            timed_out: 0,
+            error: 0,
+          };
+          for (const row of grouped) {
+            submissions[row.status] = row._count._all;
+          }
+
+          res.status(200).json({ queue, submissions });
+        } catch (err: unknown) {
+          deps.logger.error(
+            { errorType: err instanceof Error ? err.name : 'Error' },
+            'Failed to load queue stats',
+          );
+          res.status(500).json({ error: 'internal_error' });
+        }
+      });
+    }
 
     app.get('/auth/me', requireAuth, (req, res) => {
       const user = req.user;
