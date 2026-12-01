@@ -9,6 +9,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/auth/package.json ./packages/auth/
 COPY packages/github/package.json ./packages/github/
+COPY packages/queue/package.json ./packages/queue/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
@@ -20,15 +21,17 @@ COPY packages/shared/tsconfig.json ./packages/shared/
 COPY packages/shared/src ./packages/shared/src
 COPY packages/auth/tsconfig.json ./packages/auth/
 COPY packages/auth/src ./packages/auth/src
+COPY packages/queue/tsconfig.json ./packages/queue/
+COPY packages/queue/src ./packages/queue/src
 COPY packages/db/tsconfig.json packages/db/prisma.config.ts ./packages/db/
 COPY packages/db/prisma ./packages/db/prisma
 COPY packages/db/src ./packages/db/src
 COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src
 
-# Build in dependency order: shared & auth -> db (after prisma generate) -> api.
+# Build in dependency order: shared, auth & queue -> db (after prisma generate) -> api.
 RUN npm run db:generate --workspace=packages/db \
-  && npm run build --workspace=packages/shared --workspace=packages/auth \
+  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/queue \
   && npm run build --workspace=packages/db \
   && npm run build --workspace=apps/api
 
@@ -43,6 +46,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/auth/package.json ./packages/auth/
 COPY packages/github/package.json ./packages/github/
+COPY packages/queue/package.json ./packages/queue/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
@@ -51,6 +55,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build /app/packages/auth/dist ./packages/auth/dist
+COPY --from=build /app/packages/queue/dist ./packages/queue/dist
 COPY --from=build /app/packages/db/dist ./packages/db/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 

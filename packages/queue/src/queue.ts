@@ -1,0 +1,90 @@
+import { Queue } from 'bullmq';
+
+export const SUBMISSION_QUEUE_NAME = 'submissions';
+export const GRADE_SUBMISSION_JOB_NAME = 'grade-submission';
+
+export const SUBMISSION_JOB_ATTEMPTS = 3;
+export const SUBMISSION_JOB_BACKOFF_DELAY_MS = 5000;
+export const SUBMISSION_JOB_COMPLETE_MAX_AGE_SECONDS = 86400;
+export const SUBMISSION_JOB_COMPLETE_MAX_COUNT = 1000;
+export const SUBMISSION_JOB_FAIL_MAX_AGE_SECONDS = 604800;
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Error thrown when a submission ID is not a valid UUID.
+ */
+export class InvalidSubmissionIdError extends Error {
+  constructor() {
+    super('Invalid submission ID: expected UUID');
+    this.name = 'InvalidSubmissionIdError';
+  }
+}
+
+export interface SubmissionEnqueuer {
+  enqueue(id: string): Promise<void>;
+}
+
+export interface SubmissionJobData {
+  submissionId: string;
+}
+
+export interface CreateSubmissionQueueOptions {
+  redisUrl: string;
+  prefix?: string;
+}
+
+export interface SubmissionQueue extends SubmissionEnqueuer {
+  close(): Promise<void>;
+  queue: Queue<SubmissionJobData>;
+}
+
+/**
+ * Create a BullMQ-backed submission queue without connecting at import time.
+ * Never logs the Redis URL.
+ */
+export function createSubmissionQueue(options: CreateSubmissionQueueOptions): SubmissionQueue {
+  const queue = new Queue<SubmissionJobData>(SUBMISSION_QUEUE_NAME, {
+    connection: {
+      url: options.redisUrl,
+      // Fail fast on web-server producers instead of buffering commands or retrying forever when Redis is unreachable.
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 1,
+      retryStrategy: (times: number) => (times >= 3 ? null : 200),
+    },
+    ...(options.prefix !== undefined ? { prefix: options.prefix } : {}),
+  });
+
+  return {
+    queue,
+    async enqueue(submissionId: string): Promise<void> {
+      // Validate attacker-influenced IDs before touching Redis.
+      if (!UUID_REGEX.test(submissionId)) {
+        throw new InvalidSubmissionIdError();
+      }
+
+      await queue.add(
+        GRADE_SUBMISSION_JOB_NAME,
+        { submissionId },
+        {
+          jobId: submissionId,
+          attempts: SUBMISSION_JOB_ATTEMPTS,
+          backoff: {
+            type: 'exponential',
+            delay: SUBMISSION_JOB_BACKOFF_DELAY_MS,
+          },
+          removeOnComplete: {
+            age: SUBMISSION_JOB_COMPLETE_MAX_AGE_SECONDS,
+            count: SUBMISSION_JOB_COMPLETE_MAX_COUNT,
+          },
+          removeOnFail: {
+            age: SUBMISSION_JOB_FAIL_MAX_AGE_SECONDS,
+          },
+        },
+      );
+    },
+    async close(): Promise<void> {
+      await queue.close();
+    },
+  };
+}
