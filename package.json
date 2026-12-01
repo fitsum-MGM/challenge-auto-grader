@@ -9,9 +9,9 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github && npm run build --workspace=packages/db && npm run build --workspace=apps/api --workspace=apps/worker",
-    "typecheck": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github && npm run build --workspace=packages/db && npm run typecheck --workspaces --if-present",
-    "lint": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github && npm run build --workspace=packages/db && eslint .",
+    "build": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue && npm run build --workspace=packages/db && npm run build --workspace=apps/api --workspace=apps/worker",
+    "typecheck": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue && npm run build --workspace=packages/db && npm run typecheck --workspaces --if-present",
+    "lint": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue && npm run build --workspace=packages/db && eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
