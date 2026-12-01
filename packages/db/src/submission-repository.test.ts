@@ -286,4 +286,46 @@ describe('submissionRepository', () => {
     const persisted = await repo.getById(submission.id);
     expect(persisted?.status).toBe(SubmissionStatus.running);
   });
+
+  it('intakeWithLimit returns created true, existing with created false, and { limited: true } without inserting', async () => {
+    const { challenge, candidate } = await createFixtures();
+
+    const first = await repo.intakeWithLimit({
+      challengeId: challenge.id,
+      candidateId: candidate.id,
+      prNumber: 20,
+      commitSha: 'limit-sha-1',
+      maxSubmissions: 1,
+      windowSeconds: 3600,
+    });
+    expect('limited' in first).toBe(false);
+    if ('limited' in first) throw new Error('unexpected');
+    expect(first.created).toBe(true);
+
+    const duplicate = await repo.intakeWithLimit({
+      challengeId: challenge.id,
+      candidateId: candidate.id,
+      prNumber: 20,
+      commitSha: 'limit-sha-1',
+      maxSubmissions: 1,
+      windowSeconds: 3600,
+    });
+    expect('limited' in duplicate).toBe(false);
+    if ('limited' in duplicate) throw new Error('unexpected');
+    expect(duplicate.created).toBe(false);
+    expect(duplicate.submission.id).toBe(first.submission.id);
+
+    const blocked = await repo.intakeWithLimit({
+      challengeId: challenge.id,
+      candidateId: candidate.id,
+      prNumber: 21,
+      commitSha: 'limit-sha-2',
+      maxSubmissions: 1,
+      windowSeconds: 3600,
+    });
+    expect(blocked).toEqual({ limited: true });
+
+    const all = await db.submission.findMany({ where: { candidateId: candidate.id } });
+    expect(all).toHaveLength(1);
+  });
 });
