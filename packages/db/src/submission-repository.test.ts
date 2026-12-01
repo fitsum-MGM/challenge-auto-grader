@@ -201,7 +201,7 @@ describe('submissionRepository', () => {
       target: SubmissionStatus.completed,
     },
     {
-      initial: SubmissionStatus.running,
+      initial: SubmissionStatus.completed,
       target: SubmissionStatus.queued,
     },
     {

@@ -173,6 +173,9 @@ describe('loadWorkerConfig', () => {
     expect(config.DATABASE_URL).toBe('postgres://x');
     expect(config.REDIS_URL).toBe('redis://x');
     expect(config.WORKER_CONCURRENCY).toBe(2);
+    expect(config.JOB_TIMEOUT_SECONDS).toBe(300);
+    expect(config.RECONCILE_INTERVAL_SECONDS).toBe(60);
+    expect(config.RECONCILE_AFTER_SECONDS).toBe(300);
   });
 
   it('accepts WORKER_CONCURRENCY bounds 1 and 16', () => {
@@ -187,6 +190,54 @@ describe('loadWorkerConfig', () => {
   it('rejects WORKER_CONCURRENCY out of bounds, non-integer, or non-numeric', () => {
     for (const bad of ['0', '-1', '17', '1.5', 'abc', '']) {
       expect(() => loadWorkerConfig({ ...validWorkerEnv, WORKER_CONCURRENCY: bad })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+
+  it('validates JOB_TIMEOUT_SECONDS bounds (1..3600) and rejects non-numeric', () => {
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, JOB_TIMEOUT_SECONDS: '1' }).JOB_TIMEOUT_SECONDS,
+    ).toBe(1);
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, JOB_TIMEOUT_SECONDS: '3600' }).JOB_TIMEOUT_SECONDS,
+    ).toBe(3600);
+
+    for (const bad of ['0', '-1', '3601', '1.5', 'abc', '']) {
+      expect(() => loadWorkerConfig({ ...validWorkerEnv, JOB_TIMEOUT_SECONDS: bad })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+
+  it('validates RECONCILE_INTERVAL_SECONDS bounds (5..3600) and rejects non-numeric', () => {
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, RECONCILE_INTERVAL_SECONDS: '5' })
+        .RECONCILE_INTERVAL_SECONDS,
+    ).toBe(5);
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, RECONCILE_INTERVAL_SECONDS: '3600' })
+        .RECONCILE_INTERVAL_SECONDS,
+    ).toBe(3600);
+
+    for (const bad of ['4', '0', '3601', '5.5', 'abc', '']) {
+      expect(() =>
+        loadWorkerConfig({ ...validWorkerEnv, RECONCILE_INTERVAL_SECONDS: bad }),
+      ).toThrow(ConfigError);
+    }
+  });
+
+  it('validates RECONCILE_AFTER_SECONDS bounds (5..86400) and rejects non-numeric', () => {
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, RECONCILE_AFTER_SECONDS: '5' }).RECONCILE_AFTER_SECONDS,
+    ).toBe(5);
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, RECONCILE_AFTER_SECONDS: '86400' })
+        .RECONCILE_AFTER_SECONDS,
+    ).toBe(86400);
+
+    for (const bad of ['4', '0', '86401', '5.5', 'abc', '']) {
+      expect(() => loadWorkerConfig({ ...validWorkerEnv, RECONCILE_AFTER_SECONDS: bad })).toThrow(
         ConfigError,
       );
     }

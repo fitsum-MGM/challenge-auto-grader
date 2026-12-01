@@ -1,4 +1,4 @@
-import type { HandlerResult, SubmissionHandler } from './handler.js';
+import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
 
 export interface DemoHandlerLogger {
   warn(obj: Record<string, unknown>, msg?: string): void;
@@ -35,5 +35,20 @@ export function createDemoHandler(options: CreateDemoHandlerOptions): Submission
     }
 
     return { outcome: 'completed' };
+  };
+}
+
+/**
+ * Test-only helper (env-free): builds a handler that throws TransientHandlerError
+ * for the first `failCount` invocations, then returns { outcome: 'completed' }.
+ */
+export function createTransientFailTestHandler(failCount: number): SubmissionHandler {
+  let calls = 0;
+  return () => {
+    calls += 1;
+    if (calls <= failCount) {
+      return Promise.reject(new TransientHandlerError(`Simulated transient failure #${calls}`));
+    }
+    return Promise.resolve({ outcome: 'completed' });
   };
 }

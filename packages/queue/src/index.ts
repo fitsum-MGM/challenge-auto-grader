@@ -17,6 +17,7 @@ export {
 export {
   createSubmissionWorker,
   type CreateSubmissionWorkerOptions,
+  type SubmissionJobMeta,
   type SubmissionProcessor,
   type SubmissionWorker,
   type WorkerLogger,

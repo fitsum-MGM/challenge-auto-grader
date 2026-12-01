@@ -7,7 +7,16 @@ export interface WorkerLogger {
   error(obj: Record<string, unknown>, msg?: string): void;
 }
 
-export type SubmissionProcessor = (data: unknown, attempt: number) => Promise<void>;
+export interface SubmissionJobMeta {
+  attemptsMade: number;
+  maxAttempts: number;
+}
+
+export type SubmissionProcessor = (
+  data: unknown,
+  attempt: number,
+  meta: SubmissionJobMeta,
+) => Promise<void>;
 
 export interface CreateSubmissionWorkerOptions {
   redisUrl: string;
@@ -15,6 +24,9 @@ export interface CreateSubmissionWorkerOptions {
   processor: SubmissionProcessor;
   prefix?: string;
   logger?: WorkerLogger;
+  lockDuration?: number;
+  stalledInterval?: number;
+  maxStalledCount?: number;
 }
 
 export interface SubmissionWorker {
@@ -32,8 +44,9 @@ export function createSubmissionWorker(options: CreateSubmissionWorkerOptions): 
     SUBMISSION_QUEUE_NAME,
     async (job: Job<unknown, void>) => {
       // BullMQ's attemptsMade starts at 0 for the first run; GradingRun.attempt is 1-based.
-      const attempt = job.attemptsMade + 1;
-      await options.processor(job.data, attempt);
+      const attemptsMade = job.attemptsMade;
+      const maxAttempts = typeof job.opts.attempts === 'number' ? job.opts.attempts : 1;
+      await options.processor(job.data, attemptsMade + 1, { attemptsMade, maxAttempts });
     },
     {
       connection: {
@@ -42,6 +55,13 @@ export function createSubmissionWorker(options: CreateSubmissionWorkerOptions): 
       },
       concurrency: options.concurrency,
       ...(options.prefix !== undefined ? { prefix: options.prefix } : {}),
+      ...(options.lockDuration !== undefined ? { lockDuration: options.lockDuration } : {}),
+      ...(options.stalledInterval !== undefined
+        ? { stalledInterval: options.stalledInterval }
+        : {}),
+      ...(options.maxStalledCount !== undefined
+        ? { maxStalledCount: options.maxStalledCount }
+        : {}),
     },
   );
 
