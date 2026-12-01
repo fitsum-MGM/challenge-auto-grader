@@ -25,6 +25,7 @@ describe('loadConfig', () => {
     expect(config.LOGIN_RATE_LIMIT_MAX).toBe(10);
     expect(config.LOGIN_RATE_LIMIT_WINDOW_SECONDS).toBe(900);
     expect(config.TRUST_PROXY).toBe(0);
+    expect(config.SUBMISSION_LIMIT_PER_HOUR).toBe(20);
   });
 
   it('throws ConfigError when DATABASE_URL is missing', () => {
@@ -155,6 +156,24 @@ describe('loadConfig', () => {
     for (const bad of ['-1', '11', 'abc']) {
       expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow(ConfigError);
       expect(() => loadConfig({ ...validEnv, TRUST_PROXY: bad })).toThrow('TRUST_PROXY');
+    }
+  });
+
+  it('validates SUBMISSION_LIMIT_PER_HOUR bounds (1..1000) and rejects non-numeric', () => {
+    expect(
+      loadConfig({ ...validEnv, SUBMISSION_LIMIT_PER_HOUR: '1' }).SUBMISSION_LIMIT_PER_HOUR,
+    ).toBe(1);
+    expect(
+      loadConfig({ ...validEnv, SUBMISSION_LIMIT_PER_HOUR: '1000' }).SUBMISSION_LIMIT_PER_HOUR,
+    ).toBe(1000);
+
+    for (const bad of ['0', '-1', '1001', '1.5', 'abc', '']) {
+      expect(() => loadConfig({ ...validEnv, SUBMISSION_LIMIT_PER_HOUR: bad })).toThrow(
+        ConfigError,
+      );
+      expect(() => loadConfig({ ...validEnv, SUBMISSION_LIMIT_PER_HOUR: bad })).toThrow(
+        'SUBMISSION_LIMIT_PER_HOUR',
+      );
     }
   });
 });

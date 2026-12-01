@@ -43,6 +43,12 @@ const configSchema = z.object({
     .min(0, 'TRUST_PROXY must be between 0 and 10')
     .max(10, 'TRUST_PROXY must be between 0 and 10')
     .default(0),
+  SUBMISSION_LIMIT_PER_HOUR: z.coerce
+    .number()
+    .int('SUBMISSION_LIMIT_PER_HOUR must be an integer')
+    .min(1, 'SUBMISSION_LIMIT_PER_HOUR must be between 1 and 1000')
+    .max(1000, 'SUBMISSION_LIMIT_PER_HOUR must be between 1 and 1000')
+    .default(20),
 });
 
 export type Config = z.infer<typeof configSchema>;
