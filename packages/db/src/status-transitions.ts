@@ -3,6 +3,7 @@ import { SubmissionStatus } from './generated/prisma/client.js';
 const ALLOWED_TRANSITIONS: Record<SubmissionStatus, ReadonlySet<SubmissionStatus>> = {
   [SubmissionStatus.queued]: new Set([SubmissionStatus.running]),
   [SubmissionStatus.running]: new Set([
+    SubmissionStatus.queued,
     SubmissionStatus.completed,
     SubmissionStatus.failed,
     SubmissionStatus.timed_out,
