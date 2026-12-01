@@ -47,13 +47,23 @@ const configSchema = z.object({
 
 export type Config = z.infer<typeof configSchema>;
 
-/**
- * Parses and validates environment variables into a typed Config.
- * Throws ConfigError whose message lists EVERY invalid/missing variable.
- * Pure function — does not read process.env itself.
- */
-export function loadConfig(env: Record<string, string | undefined>): Config {
-  const result = configSchema.safeParse(env);
+const workerConfigSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL must not be empty'),
+  REDIS_URL: z.string().min(1, 'REDIS_URL must not be empty'),
+  WORKER_CONCURRENCY: z.coerce
+    .number()
+    .int('WORKER_CONCURRENCY must be an integer')
+    .min(1, 'WORKER_CONCURRENCY must be between 1 and 16')
+    .max(16, 'WORKER_CONCURRENCY must be between 1 and 16')
+    .default(2),
+});
+
+export type WorkerConfig = z.infer<typeof workerConfigSchema>;
+
+function parseWithSchema<T>(schema: z.ZodType<T>, env: Record<string, string | undefined>): T {
+  const result = schema.safeParse(env);
 
   if (!result.success) {
     const lines = result.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
@@ -61,4 +71,22 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
 
   return result.data;
+}
+
+/**
+ * Parses and validates environment variables into a typed Config.
+ * Throws ConfigError whose message lists EVERY invalid/missing variable.
+ * Pure function — does not read process.env itself.
+ */
+export function loadConfig(env: Record<string, string | undefined>): Config {
+  return parseWithSchema(configSchema, env);
+}
+
+/**
+ * Parses and validates worker environment variables into a typed WorkerConfig.
+ * Does not require API-only variables (JWT_SECRET, GITHUB_WEBHOOK_SECRET, etc.).
+ * Throws ConfigError whose message lists EVERY invalid/missing variable without values.
+ */
+export function loadWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
+  return parseWithSchema(workerConfigSchema, env);
 }
