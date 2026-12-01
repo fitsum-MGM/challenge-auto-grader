@@ -35,7 +35,19 @@ export interface CreateSubmissionQueueOptions {
   backoffDelayMs?: number;
 }
 
-export interface SubmissionQueue extends SubmissionEnqueuer {
+export interface SubmissionQueueCounts {
+  waiting: number;
+  active: number;
+  delayed: number;
+  completed: number;
+  failed: number;
+}
+
+export interface SubmissionQueueStatsProvider {
+  getSubmissionQueueCounts(): Promise<SubmissionQueueCounts>;
+}
+
+export interface SubmissionQueue extends SubmissionEnqueuer, SubmissionQueueStatsProvider {
   getSubmissionJobState(id: string): Promise<string | null>;
   removeSubmissionJob(id: string): Promise<void>;
   close(): Promise<void>;
@@ -106,6 +118,22 @@ export function createSubmissionQueue(options: CreateSubmissionQueueOptions): Su
       if (job) {
         await job.remove();
       }
+    },
+    async getSubmissionQueueCounts(): Promise<SubmissionQueueCounts> {
+      const counts = await queue.getJobCounts(
+        'waiting',
+        'active',
+        'delayed',
+        'completed',
+        'failed',
+      );
+      return {
+        waiting: counts.waiting ?? 0,
+        active: counts.active ?? 0,
+        delayed: counts.delayed ?? 0,
+        completed: counts.completed ?? 0,
+        failed: counts.failed ?? 0,
+      };
     },
     async close(): Promise<void> {
       await queue.close();

@@ -11,6 +11,8 @@ export {
   type SubmissionEnqueuer,
   type SubmissionJobData,
   type CreateSubmissionQueueOptions,
+  type SubmissionQueueCounts,
+  type SubmissionQueueStatsProvider,
   type SubmissionQueue,
 } from './queue.js';
 
