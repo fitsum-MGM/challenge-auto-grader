@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
 import { createSubmissionRepository, Prisma, type PrismaClient } from '@grader/db';
+import type { SubmissionEnqueuer } from '@grader/queue';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -40,6 +41,7 @@ export interface WebhookOptions {
   db: PrismaClient;
   secret: string;
   logger: AuthLogger;
+  queue?: SubmissionEnqueuer;
 }
 
 export interface CreateAppOptions {
@@ -271,12 +273,30 @@ export function createApp(options?: CreateAppOptions): express.Express {
           }
 
           const candidate = await findOrCreateCandidate(webhook.db, login);
-          const { created } = await submissionRepo.intake({
+          const { submission, created } = await submissionRepo.intake({
             challengeId: challenge.id,
             candidateId: candidate.id,
             prNumber: prData.number,
             commitSha: prData.pull_request.head.sha,
           });
+
+          if (webhook.queue) {
+            try {
+              await webhook.queue.enqueue(submission.id);
+            } catch (err: unknown) {
+              webhook.logger.error(
+                {
+                  deliveryId,
+                  action: prData.action,
+                  submissionId: submission.id,
+                  errorType: err instanceof Error ? err.name : 'Error',
+                },
+                'Failed to enqueue submission job',
+              );
+              res.status(500).json({ error: 'internal_error' });
+              return;
+            }
+          }
 
           webhook.logger.info(
             {

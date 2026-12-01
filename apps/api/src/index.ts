@@ -1,4 +1,5 @@
 import { createDbClient } from '@grader/db';
+import { createSubmissionQueue } from '@grader/queue';
 import { createLogger, loadConfig, ConfigError } from '@grader/shared';
 import { createApp } from './app.js';
 
@@ -18,6 +19,7 @@ try {
 
 const logger = createLogger('api', config.LOG_LEVEL);
 const db = createDbClient(config.DATABASE_URL);
+const submissionQueue = createSubmissionQueue({ redisUrl: config.REDIS_URL });
 
 // --- Start server ---
 const app = createApp({
@@ -36,6 +38,7 @@ const app = createApp({
     db,
     secret: config.GITHUB_WEBHOOK_SECRET,
     logger,
+    queue: submissionQueue,
   },
 });
 
@@ -47,7 +50,7 @@ const server = app.listen(config.PORT, () => {
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Received shutdown signal, closing server');
   server.close(() => {
-    void db.$disconnect().finally(() => {
+    void Promise.allSettled([submissionQueue.close(), db.$disconnect()]).finally(() => {
       process.exit(0);
     });
   });
