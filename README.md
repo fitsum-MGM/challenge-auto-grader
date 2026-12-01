@@ -111,3 +111,11 @@ Configure the limits via environment variables:
 ### In-memory limiter limitation
 
 The current login rate limiter uses an in-memory store per API process. Counters reset on process restart and are not shared across multiple API instances; a Redis-backed store is planned for multi-instance deployments.
+
+### Per-candidate submission limit
+
+`POST /webhooks/github` enforces a per-candidate rolling submission limit across all challenges over a fixed 1-hour (`3600`-second) window (`SUBMISSION_LIMIT_PER_HOUR`, `1..1000`, default `20`):
+
+- Counts are computed directly in PostgreSQL under a per-candidate transaction advisory lock (`pg_advisory_xact_lock`), so concurrent webhook deliveries for the same candidate cannot bypass the cap.
+- Idempotent redeliveries of an existing `(challenge, candidate, commit)` submission are checked before the limit and are never blocked.
+- **Trade-off:** Once a candidate exceeds the limit, newer commits are ignored (`202 {"status":"ignored"}`) without queueing until older submissions age out of the 1-hour window; the default of `20` per hour is generous for this reason.

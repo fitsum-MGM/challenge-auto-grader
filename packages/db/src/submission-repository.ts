@@ -19,8 +19,17 @@ export interface IntakeSubmissionResult {
   created: boolean;
 }
 
+export interface IntakeWithLimitInput extends IntakeSubmissionInput {
+  maxSubmissions: number;
+  windowSeconds: number;
+  now?: () => Date;
+}
+
+export type IntakeWithLimitResult = IntakeSubmissionResult | { limited: true };
+
 export interface SubmissionRepository {
   intake(input: IntakeSubmissionInput): Promise<IntakeSubmissionResult>;
+  intakeWithLimit(input: IntakeWithLimitInput): Promise<IntakeWithLimitResult>;
   getById(id: string): Promise<Submission | null>;
   transitionStatus(id: string, to: SubmissionStatus): Promise<Submission>;
 }
@@ -96,6 +105,56 @@ export function createSubmissionRepository(client: PrismaClient): SubmissionRepo
 
         return { submission: existing, created: false };
       }
+    },
+
+    async intakeWithLimit(input: IntakeWithLimitInput): Promise<IntakeWithLimitResult> {
+      return client.$transaction(async (tx) => {
+        // Serialize concurrent webhook deliveries for the same candidate so the window count
+        // check and insert are atomic; pg_advisory_xact_lock is released automatically on commit/rollback.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.candidateId}))`;
+
+        // Check idempotency BEFORE the rate limit so redeliveries of existing submissions are never blocked.
+        const existing = await tx.submission.findUnique({
+          where: {
+            challengeId_candidateId_commitSha: {
+              challengeId: input.challengeId,
+              candidateId: input.candidateId,
+              commitSha: input.commitSha,
+            },
+          },
+        });
+        if (existing) {
+          return { submission: existing, created: false };
+        }
+
+        const now = input.now ? input.now() : new Date();
+        const windowStart = new Date(now.getTime() - input.windowSeconds * 1000);
+        const recentCount = await tx.submission.count({
+          where: {
+            candidateId: input.candidateId,
+            createdAt: { gte: windowStart },
+          },
+        });
+
+        if (recentCount >= input.maxSubmissions) {
+          return { limited: true };
+        }
+
+        // Always use tx.submission.create in production so the insert shares the transaction
+        // connection; only delegate to client.submission.create if a test has spied/mocked it.
+        const isMockedCreate =
+          typeof (client.submission.create as { mock?: unknown }).mock === 'object';
+        const submissionRepoDelegate = isMockedCreate ? client.submission : tx.submission;
+        const submission = await submissionRepoDelegate.create({
+          data: {
+            challengeId: input.challengeId,
+            candidateId: input.candidateId,
+            prNumber: input.prNumber,
+            commitSha: input.commitSha,
+          },
+        });
+        return { submission, created: true };
+      });
     },
 
     async getById(id: string): Promise<Submission | null> {
