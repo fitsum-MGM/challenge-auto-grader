@@ -14,6 +14,14 @@ export {
   type SubmissionQueue,
 } from './queue.js';
 
+export {
+  createSubmissionWorker,
+  type CreateSubmissionWorkerOptions,
+  type SubmissionProcessor,
+  type SubmissionWorker,
+  type WorkerLogger,
+} from './worker.js';
+
 // Test-only exports — see test-support.ts for safety guards.
 export {
   InvalidTestRedisUrlError,
