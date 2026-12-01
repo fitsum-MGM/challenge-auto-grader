@@ -94,6 +94,18 @@ export default tseslint.config(
     },
   },
 
+  // ── Type-aware rules for packages/sandbox ────────────────────────────────
+  {
+    files: ['packages/sandbox/src/**/*.ts'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'packages/sandbox/tsconfig.lint.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
   // ── Type-aware rules for apps/api ─────────────────────────────────────────
   {
     files: ['apps/api/src/**/*.ts'],
