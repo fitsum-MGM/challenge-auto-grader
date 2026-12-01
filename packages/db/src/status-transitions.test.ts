@@ -6,6 +6,7 @@ const ALL_STATUSES = Object.values(SubmissionStatus);
 
 const ALLOWED_PAIRS = new Set<string>([
   `${SubmissionStatus.queued}->${SubmissionStatus.running}`,
+  `${SubmissionStatus.running}->${SubmissionStatus.queued}`,
   `${SubmissionStatus.running}->${SubmissionStatus.completed}`,
   `${SubmissionStatus.running}->${SubmissionStatus.failed}`,
   `${SubmissionStatus.running}->${SubmissionStatus.timed_out}`,
@@ -22,9 +23,9 @@ const ALL_PAIRS: Array<{ from: SubmissionStatus; to: SubmissionStatus; expected:
   );
 
 describe('isAllowedTransition', () => {
-  it('covers all 36 (from, to) status pairs with exactly 5 allowed transitions', () => {
+  it('covers all 36 (from, to) status pairs with exactly 6 allowed transitions', () => {
     expect(ALL_PAIRS).toHaveLength(36);
-    expect(ALL_PAIRS.filter((pair) => pair.expected)).toHaveLength(5);
+    expect(ALL_PAIRS.filter((pair) => pair.expected)).toHaveLength(6);
   });
 
   it.each(ALL_PAIRS)('returns $expected for $from -> $to', ({ from, to, expected }) => {
