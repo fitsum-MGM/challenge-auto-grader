@@ -119,3 +119,26 @@ The current login rate limiter uses an in-memory store per API process. Counters
 - Counts are computed directly in PostgreSQL under a per-candidate transaction advisory lock (`pg_advisory_xact_lock`), so concurrent webhook deliveries for the same candidate cannot bypass the cap.
 - Idempotent redeliveries of an existing `(challenge, candidate, commit)` submission are checked before the limit and are never blocked.
 - **Trade-off:** Once a candidate exceeds the limit, newer commits are ignored (`202 {"status":"ignored"}`) without queueing until older submissions age out of the 1-hour window; the default of `20` per hour is generous for this reason.
+
+## Sandbox
+
+`@grader/sandbox` runs untrusted code inside isolated Docker containers (`--network none`, `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--user 65534:65534`, `--pids-limit`, `--memory`/`--memory-swap`, `--cpus`, `--tmpfs /tmp:rw,noexec,nosuid,nodev`, `--pull never`).
+
+### Requirements
+
+- A running Docker daemon accessible to the user running the service/tests.
+- Pre-pull the sandbox base image (the runner enforces `--pull never`):
+
+```bash
+docker pull node:26-slim
+```
+
+### Running the Docker sandbox tests
+
+Unit tests in `packages/sandbox` run without Docker. The container integration tests require `SANDBOX_TESTS=1`:
+
+```bash
+SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
+```
+
+> **Warning:** The `SANDBOX_TESTS=1` suite executes hostile payloads (output floods, OOM allocation, network/privilege probes) inside Docker containers. Run it only on a development machine, never in production.
