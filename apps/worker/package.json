@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "@grader/db": "*",
+    "@grader/github": "*",
     "@grader/queue": "*",
+    "@grader/runners": "*",
+    "@grader/sandbox": "*",
     "@grader/shared": "*"
   },
   "devDependencies": {

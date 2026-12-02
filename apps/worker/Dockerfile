@@ -18,22 +18,28 @@ COPY apps/worker/package.json ./apps/worker/
 
 RUN npm ci
 
-# Copy sources needed for shared, auth, queue, db (including Prisma schema/config), and worker.
+# Copy sources needed for shared, auth, github, queue, sandbox, runners, db (including Prisma schema/config), and worker.
 COPY packages/shared/tsconfig.json ./packages/shared/
 COPY packages/shared/src ./packages/shared/src
 COPY packages/auth/tsconfig.json ./packages/auth/
 COPY packages/auth/src ./packages/auth/src
+COPY packages/github/tsconfig.json ./packages/github/
+COPY packages/github/src ./packages/github/src
 COPY packages/queue/tsconfig.json ./packages/queue/
 COPY packages/queue/src ./packages/queue/src
+COPY packages/sandbox/tsconfig.json ./packages/sandbox/
+COPY packages/sandbox/src ./packages/sandbox/src
+COPY packages/runners/tsconfig.json ./packages/runners/
+COPY packages/runners/src ./packages/runners/src
 COPY packages/db/tsconfig.json packages/db/prisma.config.ts ./packages/db/
 COPY packages/db/prisma ./packages/db/prisma
 COPY packages/db/src ./packages/db/src
 COPY apps/worker/tsconfig.json ./apps/worker/
 COPY apps/worker/src ./apps/worker/src
 
-# Build in dependency order: shared, auth & queue -> db (after prisma generate) -> worker.
+# Build in dependency order: shared, auth, github, queue, sandbox, runners -> db (after prisma generate) -> worker.
 RUN npm run db:generate --workspace=packages/db \
-  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/queue \
+  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners \
   && npm run build --workspace=packages/db \
   && npm run build --workspace=apps/worker
 
@@ -59,7 +65,10 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build /app/packages/auth/dist ./packages/auth/dist
+COPY --from=build /app/packages/github/dist ./packages/github/dist
 COPY --from=build /app/packages/queue/dist ./packages/queue/dist
+COPY --from=build /app/packages/sandbox/dist ./packages/sandbox/dist
+COPY --from=build /app/packages/runners/dist ./packages/runners/dist
 COPY --from=build /app/packages/db/dist ./packages/db/dist
 COPY --from=build /app/apps/worker/dist ./apps/worker/dist
 
