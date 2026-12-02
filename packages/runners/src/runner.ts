@@ -104,9 +104,14 @@ export const RunnerServerStatusSchema = z
 
 export type RunnerServerStatus = z.infer<typeof RunnerServerStatusSchema>;
 
+export const MAX_RUNNER_OUTPUT_BYTES = 128 * 1024;
+
+export const RunnerOutcomeSchema = z.enum(['completed', 'timed_out', 'error']);
+export type RunnerOutcome = z.infer<typeof RunnerOutcomeSchema>;
+
 export const RunnerResultSchema = z
   .object({
-    outcome: z.enum(['completed', 'timed_out', 'error']),
+    outcome: RunnerOutcomeSchema,
     report: HarnessReportSchema.nullable(),
     findings: z.array(FindingSchema),
     server: RunnerServerStatusSchema.optional(),
@@ -126,6 +131,81 @@ export const RunnerOutputSchema = z
   .strict();
 
 export type RunnerOutput = z.infer<typeof RunnerOutputSchema>;
+
+export const RunnerOutputAttemptSchema = z
+  .object({
+    report: HarnessReportSchema.nullable(),
+    findings: z.array(FindingSchema),
+    server: RunnerServerStatusSchema.optional(),
+    outcome: RunnerOutcomeSchema,
+  })
+  .strict();
+
+export type RunnerOutputAttempt = z.infer<typeof RunnerOutputAttemptSchema>;
+
+export const RunnerOutputV2Schema = z
+  .object({
+    schemaVersion: z.literal(2),
+    attempts: z.array(RunnerOutputAttemptSchema).min(1).max(2),
+    selectedAttempt: z.number().int().min(0).max(1),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.selectedAttempt >= value.attempts.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['selectedAttempt'],
+        message: 'selectedAttempt must be a valid index into attempts',
+      });
+    }
+  });
+
+export type RunnerOutputV2 = z.infer<typeof RunnerOutputV2Schema>;
+
+/**
+ * Parse stored runner_output in either V2 or legacy V1 shape, normalizing V1 into a single-attempt V2 object.
+ */
+export function parseStoredRunnerOutput(raw: unknown): RunnerOutputV2 {
+  const v2 = RunnerOutputV2Schema.safeParse(raw);
+  if (v2.success) {
+    return v2.data;
+  }
+
+  const v1 = RunnerOutputSchema.safeParse(raw);
+  if (v1.success) {
+    return {
+      schemaVersion: 2,
+      attempts: [
+        {
+          ...v1.data,
+          outcome: 'completed',
+        },
+      ],
+      selectedAttempt: 0,
+    };
+  }
+
+  throw new Error('Invalid stored runner output');
+}
+
+/**
+ * Validate a V2 runner output object and enforce the 128 KiB serialized size cap before storing.
+ */
+export function validateRunnerOutputForStorage(
+  raw: unknown,
+): { ok: true; data: RunnerOutputV2; bytes: number } | { ok: false; reason: 'invalid_report' } {
+  const parsed = RunnerOutputV2Schema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: 'invalid_report' };
+  }
+
+  const bytes = Buffer.byteLength(JSON.stringify(parsed.data), 'utf8');
+  if (bytes > MAX_RUNNER_OUTPUT_BYTES) {
+    return { ok: false, reason: 'invalid_report' };
+  }
+
+  return { ok: true, data: parsed.data, bytes };
+}
 
 export type RunnerResult = {
   outcome: 'completed' | 'timed_out' | 'error';
