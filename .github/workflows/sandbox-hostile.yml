@@ -7,12 +7,16 @@ on:
       - main
     paths:
       - 'packages/sandbox/**'
+      - 'packages/runners/**'
+      - 'challenges/node-crud/**'
       - '.github/workflows/sandbox-hostile.yml'
   push:
     branches:
       - main
     paths:
       - 'packages/sandbox/**'
+      - 'packages/runners/**'
+      - 'challenges/node-crud/**'
       - '.github/workflows/sandbox-hostile.yml'
   schedule:
     - cron: '0 3 * * *'
@@ -46,13 +50,18 @@ jobs:
       - name: Pull sandbox base image
         run: docker pull node:26-slim
 
-      - name: Build sandbox package
-        run: npm run build --workspace=packages/sandbox
+      - name: Build node-crud dependency image
+        run: npm run challenge:build:node-crud
 
-      - name: Run sandbox unit and hostile containment tests
+      - name: Build sandbox and runners packages
+        run: npm run build --workspace=packages/sandbox --workspace=packages/runners
+
+      - name: Run sandbox and runner Docker tests
         env:
           SANDBOX_TESTS: '1'
-        run: npm test --workspace=packages/sandbox
+        run: |
+          npm test --workspace=packages/sandbox
+          npm test --workspace=packages/runners
 
       - name: Verify no sandbox containers remain
         if: always()
