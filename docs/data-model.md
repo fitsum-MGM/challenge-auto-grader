@@ -52,6 +52,15 @@ erDiagram
     text log_reference
   }
 
+  score_adjustments {
+    uuid id PK
+    uuid result_id FK
+    uuid user_id FK
+    decimal delta
+    text note
+    timestamptz created_at
+  }
+
   similarity_flags {
     uuid id PK
     uuid submission_a FK
@@ -81,6 +90,8 @@ erDiagram
   candidates ||--o{ submissions : "submits"
   submissions ||--o{ grading_runs : "evaluated_by"
   grading_runs ||--o| results : "produces"
+  results ||--o{ score_adjustments : "adjusted_by"
+  users ||--o{ score_adjustments : "authors"
   submissions ||--o{ similarity_flags : "submission_a"
   submissions ||--o{ similarity_flags : "submission_b"
   users |o--o{ audit_log : "records"
@@ -95,7 +106,8 @@ erDiagram
 | Composite unique constraints | `similarity_flags(submission_a, submission_b)`                                   | One flag record per ordered pair                                                                                                 |
 | `CHECK` constraints          | `results`                                                                        | `score_total BETWEEN 0 AND 100`, `tests_passed >= 0`, `tests_passed <= tests_total`                                              |
 | `CHECK` constraints          | `similarity_flags`                                                               | `similarity BETWEEN 0 AND 1`, `submission_a < submission_b` (canonical order)                                                    |
-| Foreign keys                 | All 7 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
+| `CHECK` constraints          | `score_adjustments`                                                              | `delta BETWEEN -100 AND 100`, `delta <> 0`, `char_length(note) BETWEEN 1 AND 1000`                                               |
+| Foreign keys                 | All 9 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
 | Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                                                                 |
 | Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                                                              |
 
