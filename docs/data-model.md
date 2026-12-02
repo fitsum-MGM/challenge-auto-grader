@@ -98,3 +98,8 @@ erDiagram
 | Foreign keys                 | All 7 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
 | Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                                                                 |
 | Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                                                              |
+
+## Result Payloads
+
+- `results.quality`: JSON object containing `{ findings, server, attempts, selectedAttempt }` for the selected runner attempt (`findings` from the runner, `server` status or `null`, total `attempts` executed, and 0-based `selectedAttempt` index).
+- `results.score_breakdown`: JSON object conforming to `scoreResultSchema` (`scoringVersion`, `total`, `partial`, `unmeasured`, `notes`, `tests`, and per-category `functional`, `checklist`, `hygiene`, `quality`, `documentation` breakdowns).
