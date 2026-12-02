@@ -365,5 +365,29 @@ describe.runIf(process.env.SANDBOX_TESTS === '1')(
         await execFileAsync('docker', ['rm', '-f', plainName]);
       }
     });
+
+    it('stops both containers promptly when signal aborts during the harness', async () => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 600);
+
+      const started = Date.now();
+      const res = await runner.runWithServer({
+        server: {
+          image: IMAGE,
+          command: ['node', '-e', 'setInterval(()=>{},1000)'],
+          workspaceDir,
+        },
+        harness: {
+          image: IMAGE,
+          command: ['node', '-e', 'setInterval(()=>{},1000)'],
+          workspaceDir,
+          limits: { timeoutMs: 30_000 },
+        },
+        signal: controller.signal,
+      });
+
+      expect(res.harness?.timedOut).toBe(true);
+      expect(Date.now() - started).toBeLessThan(10_000);
+    });
   },
 );

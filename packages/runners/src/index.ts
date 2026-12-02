@@ -22,6 +22,7 @@ export {
   FindingCodeSchema,
   FindingLevelSchema,
   FindingSchema,
+  RunnerOutputSchema,
   RunnerResultSchema,
   RunnerServerStatusSchema,
   createFinding,
@@ -32,6 +33,7 @@ export {
   type FindingLevel,
   type RunnerInput,
   type RunnerLogger,
+  type RunnerOutput,
   type RunnerResult,
   type RunnerServerStatus,
 } from './runner.js';

@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, loadWorkerConfig } from './config.js';
 
@@ -281,5 +282,54 @@ describe('loadWorkerConfig', () => {
       expect(message).not.toContain('not-a-number');
       expect(message).not.toContain(secretUrl);
     }
+  });
+
+  it('defaults WORKER_HANDLER to demo and requires no runner variables in demo mode', () => {
+    const config = loadWorkerConfig(validWorkerEnv);
+    expect(config.WORKER_HANDLER).toBe('demo');
+    expect(config.NODE_CRUD_DEPS_IMAGE).toBe('grader-node-crud-deps:1');
+    expect(config.NODE_CRUD_HARNESS_IMAGE).toBe('node:26-slim');
+  });
+
+  it('requires SANDBOX_ROOT, GITHUB_APP_ID, and GITHUB_APP_PRIVATE_KEY when WORKER_HANDLER is runner and never prints values', () => {
+    const badKey = 'not-a-valid-pem-secret-value';
+    try {
+      loadWorkerConfig({
+        ...validWorkerEnv,
+        WORKER_HANDLER: 'runner',
+        SANDBOX_ROOT: 'relative/path',
+        GITHUB_APP_ID: '0',
+        GITHUB_APP_PRIVATE_KEY: badKey,
+      });
+      expect.fail('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const message = (err as ConfigError).message;
+      expect(message).toContain('SANDBOX_ROOT');
+      expect(message).toContain('GITHUB_APP_ID');
+      expect(message).toContain('GITHUB_APP_PRIVATE_KEY');
+      expect(message).not.toContain('relative/path');
+      expect(message).not.toContain(badKey);
+    }
+  });
+
+  it('accepts valid runner mode configuration', () => {
+    const { privateKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+
+    const config = loadWorkerConfig({
+      ...validWorkerEnv,
+      WORKER_HANDLER: 'runner',
+      SANDBOX_ROOT: '/var/lib/grader/sandboxes',
+      GITHUB_APP_ID: '12345',
+      GITHUB_APP_PRIVATE_KEY: privateKey,
+    });
+
+    expect(config.WORKER_HANDLER).toBe('runner');
+    expect(config.SANDBOX_ROOT).toBe('/var/lib/grader/sandboxes');
+    expect(config.GITHUB_APP_ID).toBe('12345');
   });
 });

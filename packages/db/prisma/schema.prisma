@@ -76,6 +76,7 @@ model GradingRun {
   finishedAt    DateTime?        @map("finished_at") @db.Timestamptz
   failureReason String?          @map("failure_reason")
   attempt       Int              @default(1)
+  runnerOutput  Json?            @map("runner_output")
   submission    Submission       @relation(fields: [submissionId], references: [id], onDelete: Restrict)
   result        Result?
 

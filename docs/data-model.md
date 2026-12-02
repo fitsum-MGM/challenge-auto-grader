@@ -38,6 +38,7 @@ erDiagram
     timestamptz finished_at
     text failure_reason
     integer attempt
+    jsonb runner_output "nullable"
   }
 
   results {
