@@ -74,6 +74,25 @@ function clampHundredths(value: bigint, min: bigint, max: bigint): bigint {
   return value;
 }
 
+/**
+ * Compute clamp(automated + sum(deltas), 0, 100) in integer hundredths.
+ */
+export function effectiveScore(automated: number, deltas: readonly number[]): number {
+  if (!Number.isFinite(automated)) {
+    throw new RangeError('automated score must be a finite number');
+  }
+
+  let totalH = toHundredthsBigInt(automated);
+  for (const delta of deltas) {
+    if (!Number.isFinite(delta)) {
+      throw new RangeError('delta must be a finite number');
+    }
+    totalH += toHundredthsBigInt(delta);
+  }
+
+  return fromHundredthsBigInt(clampHundredths(totalH, 0n, 10_000n));
+}
+
 const CategoryStatusSchema = z.enum(['measured', 'not_measured']);
 
 const FunctionalTestEntrySchema = z

@@ -2,6 +2,7 @@ import type { PrismaClient } from './generated/prisma/client.js';
 
 const ALL_TABLES = [
   'audit_log',
+  'score_adjustments',
   'similarity_flags',
   'results',
   'grading_runs',

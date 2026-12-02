@@ -2,6 +2,7 @@ import type { Finding, HarnessReport, TestResult } from '@grader/runners';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SCORING_CONFIG,
+  effectiveScore,
   roundHalfUp,
   scoreResultSchema,
   scoreRun,
@@ -478,5 +479,14 @@ describe('scoreResultSchema and sanitization', () => {
     expect(serialized).not.toContain(longString);
     expect(serialized).toContain('valid-id');
     expect(serialized).toContain('lodash');
+  });
+});
+
+describe('effectiveScore', () => {
+  it('clamps automated + sum(deltas) to 0..100 in integer hundredths', () => {
+    expect(effectiveScore(80, [15, 10])).toBe(100);
+    expect(effectiveScore(20, [-30])).toBe(0);
+    expect(effectiveScore(33.33, [0.01, -0.02])).toBe(33.32);
+    expect(effectiveScore(50, [])).toBe(50);
   });
 });

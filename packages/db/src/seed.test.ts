@@ -6,6 +6,7 @@ import { assertTestDatabaseUrl } from './test-guard.js';
 
 const ALL_TABLES = [
   'audit_log',
+  'score_adjustments',
   'similarity_flags',
   'results',
   'grading_runs',

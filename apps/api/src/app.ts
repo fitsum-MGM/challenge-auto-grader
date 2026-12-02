@@ -13,6 +13,7 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
 import { verifyGithubSignature } from './github-signature.js';
+import { registerResultRoutes } from './results-routes.js';
 
 export {
   createAuthMiddleware,
@@ -595,11 +596,23 @@ export function createApp(options?: CreateAppOptions): express.Express {
         expiresIn: deps.tokenTtlSeconds,
       });
     });
+
+    registerResultRoutes({
+      app,
+      db: deps.db,
+      logger: deps.logger,
+      requireAuth,
+      requireRole,
+    });
   }
 
   // Final error-handling middleware: generic JSON only, never stack traces or request bodies.
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-    if (req.path === '/auth/login' || req.path === '/webhooks/github') {
+    if (
+      req.path === '/auth/login' ||
+      req.path === '/webhooks/github' ||
+      req.path.startsWith('/results/')
+    ) {
       res.set('Cache-Control', 'no-store');
     }
 

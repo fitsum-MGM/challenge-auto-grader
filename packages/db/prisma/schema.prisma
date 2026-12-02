@@ -85,18 +85,33 @@ model GradingRun {
 }
 
 model Result {
-  id             String     @id @default(uuid()) @db.Uuid
-  runId          String     @unique @map("run_id") @db.Uuid
-  testsPassed    Int        @map("tests_passed")
-  testsTotal     Int        @map("tests_total")
-  quality        Json
-  scoreTotal     Decimal    @map("score_total") @db.Decimal(5, 2)
-  scoreBreakdown Json       @map("score_breakdown")
-  logReference   String?    @map("log_reference")
-  run            GradingRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  id               String            @id @default(uuid()) @db.Uuid
+  runId            String            @unique @map("run_id") @db.Uuid
+  testsPassed      Int               @map("tests_passed")
+  testsTotal       Int               @map("tests_total")
+  quality          Json
+  scoreTotal       Decimal           @map("score_total") @db.Decimal(5, 2)
+  scoreBreakdown   Json              @map("score_breakdown")
+  logReference     String?           @map("log_reference")
+  run              GradingRun        @relation(fields: [runId], references: [id], onDelete: Restrict)
+  scoreAdjustments ScoreAdjustment[]
 
   @@index([scoreTotal])
   @@map("results")
+}
+
+model ScoreAdjustment {
+  id        String   @id @default(uuid()) @db.Uuid
+  resultId  String   @map("result_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  delta     Decimal  @db.Decimal(5, 2)
+  note      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  result    Result   @relation(fields: [resultId], references: [id], onDelete: Restrict)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([resultId])
+  @@map("score_adjustments")
 }
 
 model SimilarityFlag {
@@ -115,12 +130,13 @@ model SimilarityFlag {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique
-  passwordHash String     @map("password_hash")
-  role         UserRole
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  auditLogs    AuditLog[]
+  id               String            @id @default(uuid()) @db.Uuid
+  email            String            @unique
+  passwordHash     String            @map("password_hash")
+  role             UserRole
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  auditLogs        AuditLog[]
+  scoreAdjustments ScoreAdjustment[]
 
   @@map("users")
 }

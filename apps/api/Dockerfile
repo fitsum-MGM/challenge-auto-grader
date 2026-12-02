@@ -26,15 +26,21 @@ COPY packages/auth/tsconfig.json ./packages/auth/
 COPY packages/auth/src ./packages/auth/src
 COPY packages/queue/tsconfig.json ./packages/queue/
 COPY packages/queue/src ./packages/queue/src
+COPY packages/sandbox/tsconfig.json ./packages/sandbox/
+COPY packages/sandbox/src ./packages/sandbox/src
+COPY packages/runners/tsconfig.json ./packages/runners/
+COPY packages/runners/src ./packages/runners/src
+COPY packages/scoring/tsconfig.json ./packages/scoring/
+COPY packages/scoring/src ./packages/scoring/src
 COPY packages/db/tsconfig.json packages/db/prisma.config.ts ./packages/db/
 COPY packages/db/prisma ./packages/db/prisma
 COPY packages/db/src ./packages/db/src
 COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src
 
-# Build in dependency order: shared, auth & queue -> db (after prisma generate) -> api.
+# Build in dependency order: shared, auth, queue, sandbox, runners, scoring -> db (after prisma generate) -> api.
 RUN npm run db:generate --workspace=packages/db \
-  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/queue \
+  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring \
   && npm run build --workspace=packages/db \
   && npm run build --workspace=apps/api
 
@@ -62,6 +68,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build /app/packages/auth/dist ./packages/auth/dist
 COPY --from=build /app/packages/queue/dist ./packages/queue/dist
+COPY --from=build /app/packages/sandbox/dist ./packages/sandbox/dist
+COPY --from=build /app/packages/runners/dist ./packages/runners/dist
+COPY --from=build /app/packages/scoring/dist ./packages/scoring/dist
 COPY --from=build /app/packages/db/dist ./packages/db/dist
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 
