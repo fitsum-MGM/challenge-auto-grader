@@ -5,8 +5,7 @@ import { type PrismaClient } from '@grader/db';
 import { GitHubAuthError, type InstallationTokenProvider } from '@grader/github';
 import {
   RunnerNotFoundError,
-  RunnerOutputSchema,
-  summarizeReport,
+  validateRunnerOutputForStorage,
   type RunnerRegistry,
   type RunnerResult,
 } from '@grader/runners';
@@ -17,13 +16,21 @@ import {
   type ExtractedSubmissionWorkspace,
   type FetchAndExtractSubmissionOptions,
 } from '@grader/sandbox';
+import {
+  ScoringConfigError,
+  classifyRunnerResult,
+  resolveScoringConfig,
+  scoreResultSchema,
+  scoreRun,
+  type ScoringConfig,
+} from '@grader/scoring';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMIT_SHA_REGEX = /^[0-9a-f]{40}$/;
 const REPO_FULL_NAME_REGEX = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const ERROR_CODE_REGEX = /^[a-z0-9_]{1,40}$/;
-const MAX_RUNNER_OUTPUT_BYTES = 128 * 1024;
+const FLAKY_CODES = new Set(['timeout', 'connection_error', 'no_server', 'budget_exceeded']);
 
 export interface RunnerHandlerLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
@@ -95,9 +102,53 @@ function removeRunWorkspace(workspaceDir: string, realRoot: string): void {
   }
 }
 
+function extractRawScoringConfig(challengeConfig: unknown): unknown {
+  if (
+    typeof challengeConfig !== 'object' ||
+    challengeConfig === null ||
+    Array.isArray(challengeConfig)
+  ) {
+    return undefined;
+  }
+  return (challengeConfig as Record<string, unknown>).scoring;
+}
+
+function shouldRetryFlaky(result: RunnerResult): boolean {
+  if (result.report === null || !classifyRunnerResult(result).scorable) {
+    return false;
+  }
+  return result.report.tests.some(
+    (test) =>
+      (test.status === 'failed' || test.status === 'error') &&
+      test.code !== undefined &&
+      FLAKY_CODES.has(test.code),
+  );
+}
+
+function selectAttemptIndex(attempts: readonly RunnerResult[], config: ScoringConfig): number {
+  if (attempts.length < 2) {
+    return 0;
+  }
+
+  const firstScore =
+    scoreRun({ report: attempts[0].report, findings: attempts[0].findings }, config).categories
+      .functional.score ?? 0;
+
+  if (!classifyRunnerResult(attempts[1]).scorable) {
+    return 0;
+  }
+
+  const secondScore =
+    scoreRun({ report: attempts[1].report, findings: attempts[1].findings }, config).categories
+      .functional.score ?? 0;
+
+  return secondScore > firstScore ? 1 : 0;
+}
+
 /**
  * Create the production SubmissionHandler that fetches candidate code, runs it in the
- * selected ChallengeRunner, and stores validated runner_output on the GradingRun.
+ * selected ChallengeRunner (re-running once on transient test failure codes), scores the
+ * selected attempt, and stores validated V2 runner_output on the GradingRun.
  */
 export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHandler {
   const fetchSubmission = deps.fetchAndExtractSubmission ?? fetchAndExtractSubmission;
@@ -113,8 +164,10 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         commitSha: true,
         challenge: {
           select: {
+            id: true,
             repo: true,
             runnerType: true,
+            config: true,
           },
         },
       },
@@ -135,6 +188,20 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
     } catch (err: unknown) {
       if (err instanceof RunnerNotFoundError) {
         return { outcome: 'error', failureReason: 'unknown_runner' };
+      }
+      throw err;
+    }
+
+    let scoringConfig: ScoringConfig;
+    try {
+      scoringConfig = resolveScoringConfig(extractRawScoringConfig(submission.challenge.config));
+    } catch (err: unknown) {
+      if (err instanceof ScoringConfigError) {
+        deps.logger.warn(
+          { challengeId: submission.challenge.id },
+          'Invalid challenge scoring configuration',
+        );
+        return { outcome: 'error', failureReason: 'invalid_scoring_config' };
       }
       throw err;
     }
@@ -175,41 +242,69 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         throw new TransientHandlerError('Submission download failed');
       }
 
-      const runnerResult: RunnerResult = await runner.run({
+      const firstResult = await runner.run({
         workspaceDir: extracted.workspaceDir,
         signal,
         logger: deps.logger,
       });
 
-      if (signal.aborted || runnerResult.outcome === 'timed_out') {
+      if (signal.aborted) {
         return { outcome: 'timed_out' };
       }
 
-      if (runnerResult.outcome === 'error') {
-        if (runnerResult.errorCode === 'sandbox_error') {
+      if (firstResult.outcome === 'error' && firstResult.errorCode === 'sandbox_error') {
+        throw new TransientHandlerError('Sandbox execution failed');
+      }
+
+      const attempts: RunnerResult[] = [firstResult];
+
+      if (shouldRetryFlaky(firstResult)) {
+        const secondResult = await runner.run({
+          workspaceDir: extracted.workspaceDir,
+          signal,
+          logger: deps.logger,
+        });
+
+        if (signal.aborted) {
+          return { outcome: 'timed_out' };
+        }
+
+        if (secondResult.outcome === 'error' && secondResult.errorCode === 'sandbox_error') {
           throw new TransientHandlerError('Sandbox execution failed');
         }
-        const safeCode =
-          runnerResult.errorCode && ERROR_CODE_REGEX.test(runnerResult.errorCode)
-            ? runnerResult.errorCode
-            : 'runner_error';
-        return { outcome: 'error', failureReason: safeCode };
+
+        attempts.push(secondResult);
       }
 
-      const candidateOutput = {
-        report: runnerResult.report,
-        findings: runnerResult.findings,
-        ...(runnerResult.server !== undefined ? { server: runnerResult.server } : {}),
+      const selectedAttempt = selectAttemptIndex(attempts, scoringConfig);
+      const selected = attempts[selectedAttempt];
+
+      if (selected.outcome === 'error') {
+        const failureReason =
+          selected.errorCode && ERROR_CODE_REGEX.test(selected.errorCode)
+            ? selected.errorCode
+            : 'unscorable_runner_error';
+        return { outcome: 'error', failureReason };
+      }
+
+      if (selected.outcome === 'timed_out') {
+        return { outcome: 'timed_out', failureReason: 'unscorable_runner_timeout' };
+      }
+
+      const candidateV2 = {
+        schemaVersion: 2 as const,
+        attempts: attempts.map((attempt) => ({
+          report: attempt.report,
+          findings: attempt.findings,
+          ...(attempt.server !== undefined ? { server: attempt.server } : {}),
+          outcome: attempt.outcome,
+        })),
+        selectedAttempt,
       };
 
-      const validated = RunnerOutputSchema.safeParse(candidateOutput);
-      if (!validated.success) {
-        return { outcome: 'error', failureReason: 'invalid_report' };
-      }
-
-      const serializedBytes = Buffer.byteLength(JSON.stringify(validated.data), 'utf8');
-      if (serializedBytes > MAX_RUNNER_OUTPUT_BYTES) {
-        return { outcome: 'error', failureReason: 'invalid_report' };
+      const validated = validateRunnerOutputForStorage(candidateV2);
+      if (!validated.ok) {
+        return { outcome: 'error', failureReason: validated.reason };
       }
 
       await deps.db.gradingRun.update({
@@ -219,20 +314,46 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         },
       });
 
-      const summary = validated.data.report ? summarizeReport(validated.data.report) : null;
+      const classification = classifyRunnerResult(selected);
+      if (!classification.scorable) {
+        const outcome =
+          classification.reason === 'harness_timeout' || classification.reason === 'runner_timeout'
+            ? 'timed_out'
+            : 'error';
+        return { outcome, failureReason: `unscorable_${classification.reason}` };
+      }
+
+      const scoreResult = scoreResultSchema.parse(
+        scoreRun({ report: selected.report, findings: selected.findings }, scoringConfig),
+      );
+
       deps.logger.info(
         {
           submissionId,
           runId,
           runner: runner.id,
-          testsTotal: summary?.total ?? 0,
-          testsPassed: summary?.passed ?? 0,
-          findingsCount: validated.data.findings.length,
+          attempts: attempts.length,
+          selectedAttempt,
+          testsTotal: scoreResult.tests.total,
+          testsPassed: scoreResult.tests.passed,
+          findingsCount: selected.findings.length,
+          scoreTotal: scoreResult.total,
         },
-        'Stored runner output for grading run',
+        'Stored and scored runner output for grading run',
       );
 
-      return { outcome: 'completed' };
+      return {
+        outcome: 'completed',
+        scored: {
+          result: scoreResult,
+          quality: {
+            findings: selected.findings,
+            server: selected.server ?? null,
+            attempts: attempts.length,
+            selectedAttempt,
+          },
+        },
+      };
     } finally {
       try {
         extracted?.cleanup();

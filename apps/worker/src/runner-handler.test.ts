@@ -165,9 +165,16 @@ describe('createRunnerHandler', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].status).toBe('completed');
     expect(runs[0].runnerOutput).toEqual({
-      report: makeReport(),
-      findings: [],
-      server: { exitedEarly: false, exitCode: 0, oomKilled: false },
+      schemaVersion: 2,
+      attempts: [
+        {
+          report: makeReport(),
+          findings: [],
+          server: { exitedEarly: false, exitCode: 0, oomKilled: false },
+          outcome: 'completed',
+        },
+      ],
+      selectedAttempt: 0,
     });
     expect(readdirSync(sandboxRoot)).toHaveLength(0);
   });
