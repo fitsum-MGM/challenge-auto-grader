@@ -1,3 +1,5 @@
+import { createPrivateKey } from 'node:crypto';
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
 /**
@@ -53,7 +55,7 @@ const configSchema = z.object({
 
 export type Config = z.infer<typeof configSchema>;
 
-const workerConfigSchema = z.object({
+const workerConfigBaseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL must not be empty'),
@@ -82,6 +84,58 @@ const workerConfigSchema = z.object({
     .min(5, 'RECONCILE_AFTER_SECONDS must be between 5 and 86400')
     .max(86400, 'RECONCILE_AFTER_SECONDS must be between 5 and 86400')
     .default(300),
+  WORKER_HANDLER: z.enum(['demo', 'runner']).default('demo'),
+  SANDBOX_ROOT: z.string().optional(),
+  GITHUB_APP_ID: z.string().optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().optional(),
+  NODE_CRUD_DEPS_IMAGE: z.string().min(1).default('grader-node-crud-deps:1'),
+  NODE_CRUD_HARNESS_IMAGE: z.string().min(1).default('node:26-slim'),
+});
+
+const workerConfigSchema = workerConfigBaseSchema.superRefine((data, ctx) => {
+  if (data.WORKER_HANDLER !== 'runner') {
+    return;
+  }
+
+  if (
+    !data.SANDBOX_ROOT ||
+    data.SANDBOX_ROOT.includes('\0') ||
+    !isAbsolute(data.SANDBOX_ROOT) ||
+    data.SANDBOX_ROOT.split(/[\\/]/).includes('..')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SANDBOX_ROOT'],
+      message: 'SANDBOX_ROOT must be an absolute path when WORKER_HANDLER=runner',
+    });
+  }
+
+  if (!data.GITHUB_APP_ID || !/^[1-9]\d*$/.test(data.GITHUB_APP_ID)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GITHUB_APP_ID'],
+      message: 'GITHUB_APP_ID must be a positive integer when WORKER_HANDLER=runner',
+    });
+  }
+
+  if (!data.GITHUB_APP_PRIVATE_KEY || data.GITHUB_APP_PRIVATE_KEY.trim().length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GITHUB_APP_PRIVATE_KEY'],
+      message: 'GITHUB_APP_PRIVATE_KEY must be set when WORKER_HANDLER=runner',
+    });
+  } else {
+    try {
+      const normalized = data.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n');
+      createPrivateKey(normalized);
+    } catch {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GITHUB_APP_PRIVATE_KEY'],
+        message: 'GITHUB_APP_PRIVATE_KEY must be a valid PEM private key',
+      });
+    }
+  }
 });
 
 export type WorkerConfig = z.infer<typeof workerConfigSchema>;
