@@ -187,6 +187,19 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
     const { realWorkspaceDir, effectiveLimits, clamped } = validateRunInput(input, realRoot);
     assertNetworkTargetOwned(input.networkMode);
 
+    if (input.signal?.aborted) {
+      return {
+        exitCode: null,
+        signal: null,
+        timedOut: true,
+        oomKilled: false,
+        outputTruncated: false,
+        stdout: '',
+        stderr: '',
+        durationMs: 0,
+      };
+    }
+
     await verifySupport();
 
     const containerName = generateContainerName();
@@ -216,10 +229,20 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
 
     const collector = new OutputCollector(effectiveLimits.maxOutputBytes, triggerKill);
     const onAbort = (): void => {
+      timedOut = true;
       triggerKill();
     };
     if (input.signal?.aborted) {
-      throw new Error('Sandbox run aborted');
+      return {
+        exitCode: null,
+        signal: null,
+        timedOut: true,
+        oomKilled: false,
+        outputTruncated: false,
+        stdout: '',
+        stderr: '',
+        durationMs: 0,
+      };
     }
     input.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -502,7 +525,25 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
     );
 
     if (input.signal?.aborted) {
-      throw new Error('Sandbox run aborted');
+      return {
+        harness: {
+          exitCode: null,
+          signal: null,
+          timedOut: true,
+          oomKilled: false,
+          outputTruncated: false,
+          stdout: '',
+          stderr: '',
+          durationMs: 0,
+        },
+        server: {
+          exitedEarly: false,
+          exitCode: null,
+          oomKilled: false,
+          logs: '',
+          logsTruncated: false,
+        },
+      };
     }
 
     const serverContainer = await startContainer(input.server);

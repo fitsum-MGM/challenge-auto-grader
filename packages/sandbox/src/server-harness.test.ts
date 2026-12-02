@@ -393,7 +393,7 @@ process.exit(1);
         rmSync(fakeDir, { recursive: true, force: true });
       }
     });
-    it('stops the server container when the abort signal fires', async () => {
+    it('stops the server container when the abort signal fires and settles with timedOut true', async () => {
       const fakeDir = mkdtempSync(join(tmpdir(), 'sandbox-fake-abort-'));
       const callsLog = join(fakeDir, 'calls.log');
       const fakeDocker = createFakeDockerScript(fakeDir, callsLog, {
@@ -405,22 +405,22 @@ process.exit(1);
       setTimeout(() => controller.abort(), 120);
 
       try {
-        await runner
-          .runWithServer({
-            server: {
-              image: 'node:26-slim',
-              command: ['node', '-e', 'setInterval(()=>{},1000)'],
-              workspaceDir: validWorkspace,
-            },
-            harness: {
-              image: 'node:26-slim',
-              command: ['node', '-e', 'setInterval(()=>{},1000)'],
-              workspaceDir: validWorkspace,
-              limits: { timeoutMs: 10_000 },
-            },
-            signal: controller.signal,
-          })
-          .catch(() => {});
+        const res = await runner.runWithServer({
+          server: {
+            image: 'node:26-slim',
+            command: ['node', '-e', 'setInterval(()=>{},1000)'],
+            workspaceDir: validWorkspace,
+          },
+          harness: {
+            image: 'node:26-slim',
+            command: ['node', '-e', 'setInterval(()=>{},1000)'],
+            workspaceDir: validWorkspace,
+            limits: { timeoutMs: 10_000 },
+          },
+          signal: controller.signal,
+        });
+
+        expect(res.harness?.timedOut).toBe(true);
 
         const serverName = readFileSync(join(fakeDir, 'server-name'), 'utf8').trim();
         const calls = readFileSync(callsLog, 'utf8')
@@ -430,6 +430,38 @@ process.exit(1);
 
         const serverRmCalls = calls.filter((c) => c[0] === 'rm' && c.includes(serverName));
         expect(serverRmCalls).toHaveLength(1);
+      } finally {
+        rmSync(fakeDir, { recursive: true, force: true });
+      }
+    });
+
+    it('starts nothing when signal is already aborted before runWithServer', async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'sandbox-fake-preabort-'));
+      const callsLog = join(fakeDir, 'calls.log');
+      const fakeDocker = createFakeDockerScript(fakeDir, callsLog, {
+        serverRunning: true,
+      });
+      const runner = createSandboxRunner({ root: rootDir, dockerBinary: fakeDocker });
+      const controller = new AbortController();
+      controller.abort();
+
+      try {
+        const res = await runner.runWithServer({
+          server: {
+            image: 'node:26-slim',
+            command: ['node', '-e', 'setInterval(()=>{},1000)'],
+            workspaceDir: validWorkspace,
+          },
+          harness: {
+            image: 'node:26-slim',
+            command: ['node', '-v'],
+            workspaceDir: validWorkspace,
+          },
+          signal: controller.signal,
+        });
+
+        expect(res.harness?.timedOut).toBe(true);
+        expect(existsSync(callsLog)).toBe(false);
       } finally {
         rmSync(fakeDir, { recursive: true, force: true });
       }
