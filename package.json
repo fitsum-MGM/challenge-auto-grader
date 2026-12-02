@@ -15,7 +15,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "npm run db:generate --workspace=packages/db && vitest run"
+    "test": "npm run db:generate --workspace=packages/db && vitest run",
+    "challenge:build:node-crud": "docker build -t grader-node-crud-deps:1 challenges/node-crud"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
