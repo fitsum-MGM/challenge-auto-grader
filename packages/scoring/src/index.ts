@@ -18,6 +18,7 @@ export {
   type UnscorableReason,
 } from './classify.js';
 export {
+  effectiveScore,
   roundHalfUp,
   scoreResultSchema,
   scoreRun,
