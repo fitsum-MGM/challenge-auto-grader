@@ -1,7 +1,7 @@
 /**
  * Trim any incomplete trailing multi-byte UTF-8 sequence when truncating a buffer.
  */
-function sliceValidUtf8Prefix(buf: Buffer, maxBytes: number): Buffer {
+export function sliceValidUtf8Prefix(buf: Buffer, maxBytes: number): Buffer {
   if (buf.length <= maxBytes) {
     return buf;
   }

@@ -34,13 +34,18 @@ export const SANDBOX_LIMIT_MAXIMA: EffectiveSandboxLimits = {
   tmpfsMb: 256,
 };
 
+export type SandboxNetworkMode = { kind: 'none' } | { kind: 'container'; name: string };
+
 export interface SandboxRunInput {
   image: string;
   command: string[];
   workspaceDir: string;
   env?: Record<string, string>;
   limits?: SandboxLimits;
+  networkMode?: SandboxNetworkMode;
 }
+
+export type SandboxInput = SandboxRunInput;
 
 export interface SandboxResult {
   exitCode: number | null;
@@ -67,8 +72,48 @@ export interface CreateSandboxRunnerOptions {
   logger?: SandboxLogger;
 }
 
+export interface SandboxContainerState {
+  running: boolean;
+  exitCode: number | null;
+  oomKilled: boolean;
+}
+
+export interface SandboxContainerLogs {
+  /** UTF-8 decoded container logs. UNTRUSTED output. */
+  text: string;
+  truncated: boolean;
+}
+
+export interface SandboxContainer {
+  name: string;
+  isRunning(): Promise<boolean>;
+  getLogs(maxBytes?: number): Promise<SandboxContainerLogs>;
+  getState(): Promise<SandboxContainerState>;
+  stop(): Promise<void>;
+}
+
+export interface RunWithServerInput {
+  server: SandboxRunInput;
+  harness: SandboxRunInput;
+  logsMaxBytes?: number;
+}
+
+export interface RunWithServerResult {
+  harness: SandboxResult | null;
+  server: {
+    exitedEarly: boolean;
+    exitCode: number | null;
+    oomKilled: boolean;
+    /** UTF-8 decoded server logs. UNTRUSTED output. */
+    logs: string;
+    logsTruncated: boolean;
+  };
+}
+
 export interface SandboxRunner {
   run(input: SandboxRunInput): Promise<SandboxResult>;
+  startContainer(input: SandboxRunInput): Promise<SandboxContainer>;
+  runWithServer(input: RunWithServerInput): Promise<RunWithServerResult>;
   verifySupport(): Promise<void>;
   removeStaleSandboxes(olderThanSeconds: number): Promise<number>;
 }

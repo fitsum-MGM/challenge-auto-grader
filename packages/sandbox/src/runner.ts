@@ -1,12 +1,18 @@
 import { execFile, spawn } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import { promisify } from 'node:util';
-import { OutputCollector } from './output-collector.js';
+import { OutputCollector, sliceValidUtf8Prefix } from './output-collector.js';
 import {
   SANDBOX_LIMIT_DEFAULTS,
   SandboxInputError,
   SandboxPreflightError,
   type CreateSandboxRunnerOptions,
+  type RunWithServerInput,
+  type RunWithServerResult,
+  type SandboxContainer,
+  type SandboxContainerLogs,
+  type SandboxContainerState,
+  type SandboxNetworkMode,
   type SandboxResult,
   type SandboxRunInput,
   type SandboxRunner,
@@ -20,9 +26,12 @@ import {
 
 const execFileAsync = promisify(execFile);
 const PREFLIGHT_IMAGE = 'node:26-slim';
+const DEFAULT_LOGS_MAX_BYTES = 65_536;
+const SERVER_WATCHDOG_GRACE_MS = 10_000;
 
 interface DockerInspectEntry {
   State?: {
+    Running?: boolean;
     OOMKilled?: boolean;
     ExitCode?: number;
   };
@@ -62,7 +71,16 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
 
   const dockerBinary = options.dockerBinary ?? 'docker';
   const logger = options.logger;
+  const runningContainers = new Set<string>();
   let preflightPromise: Promise<void> | null = null;
+
+  function assertNetworkTargetOwned(networkMode?: SandboxNetworkMode): void {
+    if (networkMode?.kind === 'container' && !runningContainers.has(networkMode.name)) {
+      throw new SandboxInputError(
+        'Target container is not a running sandbox managed by this runner',
+      );
+    }
+  }
 
   async function execDocker(args: string[]): Promise<{ stdout: string; stderr: string }> {
     return execFileAsync(dockerBinary, args, {
@@ -167,6 +185,7 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
 
   async function run(input: SandboxRunInput): Promise<SandboxResult> {
     const { realWorkspaceDir, effectiveLimits, clamped } = validateRunInput(input, realRoot);
+    assertNetworkTargetOwned(input.networkMode);
 
     await verifySupport();
 
@@ -309,8 +328,221 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
     return removed;
   }
 
+  async function inspectContainerState(containerName: string): Promise<SandboxContainerState> {
+    try {
+      const { stdout } = await execDocker(['inspect', containerName]);
+      const inspected = (JSON.parse(stdout) as DockerInspectEntry[])[0];
+      const state = inspected?.State;
+      return {
+        running: Boolean(state?.Running),
+        exitCode: typeof state?.ExitCode === 'number' ? state.ExitCode : null,
+        oomKilled: Boolean(state?.OOMKilled),
+      };
+    } catch {
+      return {
+        running: false,
+        exitCode: null,
+        oomKilled: false,
+      };
+    }
+  }
+
+  async function readContainerLogs(
+    containerName: string,
+    maxBytes: number,
+  ): Promise<SandboxContainerLogs> {
+    if (
+      typeof maxBytes !== 'number' ||
+      !Number.isFinite(maxBytes) ||
+      !Number.isInteger(maxBytes) ||
+      maxBytes < 0
+    ) {
+      throw new SandboxInputError('Invalid logs maxBytes');
+    }
+
+    const chunks: Buffer[] = [];
+    let collectedBytes = 0;
+    let truncated = false;
+
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(dockerBinary, ['logs', containerName], {
+        env: buildDockerEnv(),
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      const handleChunk = (chunk: Buffer): void => {
+        if (truncated || chunk.length === 0) {
+          return;
+        }
+        const remaining = maxBytes - collectedBytes;
+        if (chunk.length <= remaining) {
+          chunks.push(chunk);
+          collectedBytes += chunk.length;
+          return;
+        }
+        // Keep one extra byte beyond maxBytes so sliceValidUtf8Prefix sees the overflow and trims incomplete trailing UTF-8.
+        chunks.push(chunk.subarray(0, remaining + 1));
+        collectedBytes += remaining + 1;
+        truncated = true;
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.kill('SIGTERM');
+      };
+
+      child.stdout.on('data', handleChunk);
+      child.stderr.on('data', handleChunk);
+      child.once('error', (err) => reject(err));
+      child.once('close', () => resolve());
+    });
+
+    const combined = Buffer.concat(chunks);
+    const valid = sliceValidUtf8Prefix(combined, maxBytes);
+    return {
+      text: valid.toString('utf8'),
+      truncated,
+    };
+  }
+
+  async function startContainer(input: SandboxRunInput): Promise<SandboxContainer> {
+    const { realWorkspaceDir, effectiveLimits } = validateRunInput(input, realRoot);
+    assertNetworkTargetOwned(input.networkMode);
+
+    await verifySupport();
+
+    const containerName = generateContainerName();
+    const args = [
+      'run',
+      ...buildDockerArgs(
+        {
+          ...input,
+          workspaceDir: realWorkspaceDir,
+          limits: effectiveLimits,
+        },
+        containerName,
+        { detach: true },
+      ),
+    ];
+
+    const startedAt = Date.now();
+    try {
+      await execDocker(args);
+    } catch (err: unknown) {
+      await removeContainer(containerName);
+      throw err;
+    }
+
+    runningContainers.add(containerName);
+    logger?.info(
+      {
+        containerName,
+        networkMode: input.networkMode?.kind ?? 'none',
+        durationMs: Date.now() - startedAt,
+      },
+      'Sandbox server container started',
+    );
+
+    let stopPromise: Promise<void> | null = null;
+    const stop = (): Promise<void> => {
+      if (!stopPromise) {
+        stopPromise = (async () => {
+          const stopStartedAt = Date.now();
+          try {
+            await killContainer(containerName);
+            await removeContainer(containerName);
+          } finally {
+            runningContainers.delete(containerName);
+            logger?.info(
+              {
+                containerName,
+                durationMs: Date.now() - stopStartedAt,
+              },
+              'Sandbox server container stopped',
+            );
+          }
+        })();
+      }
+      return stopPromise;
+    };
+
+    return {
+      name: containerName,
+      isRunning: async () => (await inspectContainerState(containerName)).running,
+      getState: () => inspectContainerState(containerName),
+      getLogs: (maxBytes = DEFAULT_LOGS_MAX_BYTES) => readContainerLogs(containerName, maxBytes),
+      stop,
+    };
+  }
+
+  async function runWithServer(input: RunWithServerInput): Promise<RunWithServerResult> {
+    const logsMaxBytes = input.logsMaxBytes ?? DEFAULT_LOGS_MAX_BYTES;
+    if (
+      typeof logsMaxBytes !== 'number' ||
+      !Number.isFinite(logsMaxBytes) ||
+      !Number.isInteger(logsMaxBytes) ||
+      logsMaxBytes < 0
+    ) {
+      throw new SandboxInputError('Invalid logsMaxBytes');
+    }
+
+    validateRunInput(input.server, realRoot);
+    assertNetworkTargetOwned(input.server.networkMode);
+
+    const { effectiveLimits: harnessLimits } = validateRunInput(
+      { ...input.harness, networkMode: { kind: 'none' } },
+      realRoot,
+    );
+
+    const serverContainer = await startContainer(input.server);
+    const watchdog = setTimeout(() => {
+      void serverContainer.stop();
+    }, harnessLimits.timeoutMs + SERVER_WATCHDOG_GRACE_MS);
+
+    try {
+      const initialState = await serverContainer.getState();
+      if (!initialState.running) {
+        const { text: logs, truncated: logsTruncated } =
+          await serverContainer.getLogs(logsMaxBytes);
+        return {
+          harness: null,
+          server: {
+            exitedEarly: true,
+            exitCode: initialState.exitCode,
+            oomKilled: initialState.oomKilled,
+            logs,
+            logsTruncated,
+          },
+        };
+      }
+
+      const harnessResult = await run({
+        ...input.harness,
+        networkMode: { kind: 'container', name: serverContainer.name },
+      });
+
+      const finalState = await serverContainer.getState();
+      const { text: logs, truncated: logsTruncated } = await serverContainer.getLogs(logsMaxBytes);
+
+      return {
+        harness: harnessResult,
+        server: {
+          exitedEarly: false,
+          exitCode: finalState.exitCode,
+          oomKilled: finalState.oomKilled,
+          logs,
+          logsTruncated,
+        },
+      };
+    } finally {
+      clearTimeout(watchdog);
+      await serverContainer.stop();
+    }
+  }
+
   return {
     run,
+    startContainer,
+    runWithServer,
     verifySupport,
     removeStaleSandboxes,
   };
