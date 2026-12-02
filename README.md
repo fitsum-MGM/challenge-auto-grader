@@ -144,3 +144,8 @@ SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
 ```
 
 > **Warning:** The `SANDBOX_TESTS=1` suite executes hostile payloads (output floods, OOM allocation, network/privilege probes) inside Docker containers. Run it only on a development machine, never in production.
+
+### Running the worker in `runner` mode
+
+- The `docker compose` `worker` service stays in `WORKER_HANDLER=demo` mode.
+- **Never mount `/var/run/docker.sock` into a container.** To run real challenge evaluations (`WORKER_HANDLER=runner`), run the worker process directly on a dedicated host that has Docker daemon access, with `SANDBOX_ROOT`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVATE_KEY` configured, and build `grader-node-crud-deps:1` first (`npm run challenge:build:node-crud`).
