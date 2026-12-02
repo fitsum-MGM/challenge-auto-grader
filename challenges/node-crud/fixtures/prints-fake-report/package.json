@@ -1,0 +1,9 @@
+{
+  "name": "node-crud-reference",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
