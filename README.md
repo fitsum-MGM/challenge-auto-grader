@@ -149,3 +149,7 @@ SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
 
 - The `docker compose` `worker` service stays in `WORKER_HANDLER=demo` mode.
 - **Never mount `/var/run/docker.sock` into a container.** To run real challenge evaluations (`WORKER_HANDLER=runner`), run the worker process directly on a dedicated host that has Docker daemon access, with `SANDBOX_ROOT`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVATE_KEY` configured, and build `grader-node-crud-deps:1` first (`npm run challenge:build:node-crud`).
+
+## Scores
+
+Each scorable grading run produces one row in `results` containing `tests_passed`, `tests_total`, `score_total` (`0.00`–`100.00`), `score_breakdown` (per-category scores, effective weights, and requirement checklist details), and `quality` (runner findings, server status, and attempt selection metadata). Stored scores are **advisory** to support human review and are never used as an automatic pass/fail gate without reviewer inspection.

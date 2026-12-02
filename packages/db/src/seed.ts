@@ -26,6 +26,25 @@ const SAMPLE_CONFIG = {
     pids: 64,
     timeoutSeconds: 120,
   },
+  scoring: {
+    version: 1,
+    weights: {
+      functional: 50,
+      quality: 20,
+      checklist: 15,
+      hygiene: 10,
+      documentation: 5,
+    },
+    levelPoints: {
+      required: 2,
+      recommended: 1,
+    },
+    penalties: {
+      committedNodeModules: 30,
+      extraDependencyEach: 15,
+      extraDependencyMax: 45,
+    },
+  },
 };
 
 const SAMPLE_CHALLENGES = [

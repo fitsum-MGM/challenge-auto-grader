@@ -150,21 +150,61 @@ async function finalizeRunAndSubmission(
   result: HandlerResult,
   nextSubmissionStatus: HandlerResult['outcome'] | 'queued' = result.outcome,
 ): Promise<'finalized' | 'skipped'> {
-  const runUpdate = await deps.db.gradingRun.updateMany({
-    where: { id: runId, status: 'running' },
-    data: {
-      status: result.outcome,
-      finishedAt: new Date(),
-      failureReason: result.failureReason ?? null,
-    },
-  });
+  if (result.scored !== undefined) {
+    const scored = result.scored;
+    const txOutcome = await deps.db.$transaction(async (tx) => {
+      const runUpdate = await tx.gradingRun.updateMany({
+        where: { id: runId, status: 'running' },
+        data: {
+          status: result.outcome,
+          finishedAt: new Date(),
+          failureReason: result.failureReason ?? null,
+        },
+      });
 
-  if (runUpdate.count === 0) {
-    deps.logger.warn(
-      { submissionId, runId, outcome: 'skipped', reason: 'run_abandoned' },
-      'Skipped finalizing abandoned grading run',
-    );
-    return 'skipped';
+      if (runUpdate.count === 0) {
+        return 'skipped' as const;
+      }
+
+      await tx.result.create({
+        data: {
+          runId,
+          testsPassed: scored.result.tests.passed,
+          testsTotal: scored.result.tests.total,
+          quality: scored.quality,
+          scoreTotal: scored.result.total,
+          scoreBreakdown: scored.result,
+          logReference: null,
+        },
+      });
+
+      return 'finalized' as const;
+    });
+
+    if (txOutcome === 'skipped') {
+      deps.logger.warn(
+        { submissionId, runId, outcome: 'skipped', reason: 'run_abandoned' },
+        'Skipped finalizing abandoned grading run',
+      );
+      return 'skipped';
+    }
+  } else {
+    const runUpdate = await deps.db.gradingRun.updateMany({
+      where: { id: runId, status: 'running' },
+      data: {
+        status: result.outcome,
+        finishedAt: new Date(),
+        failureReason: result.failureReason ?? null,
+      },
+    });
+
+    if (runUpdate.count === 0) {
+      deps.logger.warn(
+        { submissionId, runId, outcome: 'skipped', reason: 'run_abandoned' },
+        'Skipped finalizing abandoned grading run',
+      );
+      return 'skipped';
+    }
   }
 
   try {

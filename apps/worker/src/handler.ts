@@ -1,8 +1,22 @@
+import type { Finding, RunnerServerStatus } from '@grader/runners';
+import type { ScoreResult } from '@grader/scoring';
+
 export type SubmissionOutcome = 'completed' | 'failed' | 'timed_out' | 'error';
+
+export interface HandlerScoredData {
+  result: ScoreResult;
+  quality: {
+    findings: Finding[];
+    server: RunnerServerStatus | null;
+    attempts: number;
+    selectedAttempt: number;
+  };
+}
 
 export interface HandlerResult {
   outcome: SubmissionOutcome;
   failureReason?: string;
+  scored?: HandlerScoredData;
 }
 
 export type SubmissionHandler = (input: {
