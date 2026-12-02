@@ -117,6 +117,16 @@ export const RunnerResultSchema = z
   })
   .strict();
 
+export const RunnerOutputSchema = z
+  .object({
+    report: HarnessReportSchema.nullable(),
+    findings: z.array(FindingSchema),
+    server: RunnerServerStatusSchema.optional(),
+  })
+  .strict();
+
+export type RunnerOutput = z.infer<typeof RunnerOutputSchema>;
+
 export type RunnerResult = {
   outcome: 'completed' | 'timed_out' | 'error';
   report: HarnessReport | null;
