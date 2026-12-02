@@ -5,8 +5,15 @@ export {
   SandboxPreflightError,
   type CreateSandboxRunnerOptions,
   type EffectiveSandboxLimits,
+  type RunWithServerInput,
+  type RunWithServerResult,
+  type SandboxContainer,
+  type SandboxContainerLogs,
+  type SandboxContainerState,
+  type SandboxInput,
   type SandboxLimits,
   type SandboxLogger,
+  type SandboxNetworkMode,
   type SandboxResult,
   type SandboxRunInput,
   type SandboxRunner,
@@ -16,9 +23,11 @@ export {
   buildDockerEnv,
   generateContainerName,
   validateAndClampLimits,
+  validateNetworkMode,
   validateRunInput,
+  type BuildDockerArgsOptions,
 } from './validation.js';
-export { OutputCollector } from './output-collector.js';
+export { OutputCollector, sliceValidUtf8Prefix } from './output-collector.js';
 export { createSandboxRunner } from './runner.js';
 export {
   DEFAULT_ARCHIVE_LIMITS,

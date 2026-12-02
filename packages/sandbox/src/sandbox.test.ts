@@ -100,6 +100,12 @@ describe('sandbox unit tests', () => {
       expect(dockerFlags.filter((a) => a === '--mount')).toHaveLength(1);
       expect(dockerFlags.filter((a) => a === '--security-opt')).toHaveLength(1);
 
+      const networkFlags = dockerFlags
+        .map((arg, i) => (arg === '--network' ? dockerFlags[i + 1] : undefined))
+        .filter((v): v is string => v !== undefined);
+      expect(networkFlags).toHaveLength(1);
+      expect(networkFlags[0]).toMatch(/^(none|container:grader-sandbox-[a-f0-9]{16})$/);
+
       // Command items (including "--privileged" as user arg) stay after the image.
       expect(args.slice(imageIndex)).toEqual([
         'node:26-slim',

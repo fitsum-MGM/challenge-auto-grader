@@ -7,11 +7,13 @@ import {
   SandboxInputError,
   type EffectiveSandboxLimits,
   type SandboxLimits,
+  type SandboxNetworkMode,
   type SandboxRunInput,
 } from './types.js';
 
 const IMAGE_REGEX = /^[a-z0-9][a-z0-9._/-]{0,100}(:[A-Za-z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$/;
 const ENV_KEY_REGEX = /^[A-Z_][A-Z0-9_]{0,63}$/;
+const CONTAINER_NAME_REGEX = /^grader-sandbox-[a-f0-9]{16}$/;
 const MAX_COMMAND_ITEMS = 64;
 const MAX_COMMAND_ITEM_CHARS = 4096;
 const MAX_COMMAND_TOTAL_BYTES = 32 * 1024;
@@ -111,12 +113,36 @@ export function validateAndClampLimits(limits?: SandboxLimits): {
 }
 
 /**
- * Validate image, command, env, workspaceDir (must resolve inside realRoot), and limits.
+ * Validate sandbox networkMode, defaulting to { kind: 'none' }.
+ */
+export function validateNetworkMode(networkMode?: SandboxNetworkMode): SandboxNetworkMode {
+  if (networkMode === undefined) {
+    return { kind: 'none' };
+  }
+  if (typeof networkMode !== 'object' || networkMode === null) {
+    throw new SandboxInputError('Invalid sandbox networkMode');
+  }
+  if (networkMode.kind === 'none') {
+    return { kind: 'none' };
+  }
+  if (
+    networkMode.kind === 'container' &&
+    typeof networkMode.name === 'string' &&
+    CONTAINER_NAME_REGEX.test(networkMode.name)
+  ) {
+    return { kind: 'container', name: networkMode.name };
+  }
+  throw new SandboxInputError('Invalid sandbox networkMode');
+}
+
+/**
+ * Validate image, command, env, workspaceDir (must resolve inside realRoot), networkMode, and limits.
  */
 export function validateRunInput(
   input: SandboxRunInput,
   realRoot: string,
 ): { realWorkspaceDir: string; effectiveLimits: EffectiveSandboxLimits; clamped: boolean } {
+  validateNetworkMode(input.networkMode);
   if (
     typeof input.image !== 'string' ||
     input.image.startsWith('-') ||
@@ -221,11 +247,21 @@ export function buildDockerEnv(sourceEnv: NodeJS.ProcessEnv = process.env): Node
   return env;
 }
 
+export interface BuildDockerArgsOptions {
+  detach?: boolean;
+}
+
 /**
  * Pure helper returning Docker CLI arguments after the subcommand ("run" or "create").
  */
-export function buildDockerArgs(input: SandboxRunInput, containerName: string): string[] {
+export function buildDockerArgs(
+  input: SandboxRunInput,
+  containerName: string,
+  options?: BuildDockerArgsOptions,
+): string[] {
   const { effective } = validateAndClampLimits(input.limits);
+  const networkMode = validateNetworkMode(input.networkMode);
+  const networkValue = networkMode.kind === 'container' ? `container:${networkMode.name}` : 'none';
 
   const args: string[] = [
     '--name',
@@ -233,7 +269,7 @@ export function buildDockerArgs(input: SandboxRunInput, containerName: string): 
     '--label',
     'grader.sandbox=1',
     '--network',
-    'none',
+    networkValue,
     '--read-only',
     '--cap-drop',
     'ALL',
@@ -267,6 +303,10 @@ export function buildDockerArgs(input: SandboxRunInput, containerName: string): 
     '--workdir',
     '/workspace',
   ];
+
+  if (options?.detach) {
+    args.push('--detach');
+  }
 
   if (input.env) {
     for (const [key, value] of Object.entries(input.env)) {
