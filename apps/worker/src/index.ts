@@ -1,9 +1,20 @@
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { createDbClient } from '@grader/db';
+import { createInstallationTokenProvider, loadGithubAppConfig } from '@grader/github';
 import { createSubmissionQueue, createSubmissionWorker } from '@grader/queue';
+import { createNodeCrudRunner, createRunnerRegistry } from '@grader/runners';
+import { buildDockerEnv, createSandboxRunner } from '@grader/sandbox';
 import { ConfigError, createLogger, loadWorkerConfig } from '@grader/shared';
 import { createDemoHandler } from './demo-handler.js';
+import type { SubmissionHandler } from './handler.js';
 import { processSubmission } from './process-submission.js';
 import { startReconcilerLoop } from './reconciler.js';
+import { createRunnerHandler } from './runner-handler.js';
+
+const execFileAsync = promisify(execFile);
 
 const SHUTDOWN_TIMEOUT_MS = 30_000;
 const STUCK_BUFFER_SECONDS = 60;
@@ -21,87 +32,163 @@ try {
 }
 
 const logger = createLogger('worker', config.LOG_LEVEL);
-logger.warn({ demo: true }, 'DEMO HANDLER ACTIVE: no grading is performed');
-
 const db = createDbClient(config.DATABASE_URL);
 const queue = createSubmissionQueue({ redisUrl: config.REDIS_URL });
-const handler = createDemoHandler({ logger });
 
-const worker = createSubmissionWorker({
-  redisUrl: config.REDIS_URL,
-  concurrency: config.WORKER_CONCURRENCY,
-  logger,
-  processor: async (data, _attempt, meta) => {
-    await processSubmission(
-      {
-        db,
-        handler,
-        logger,
-        attemptsMade: meta.attemptsMade,
-        maxAttempts: meta.maxAttempts,
-        jobTimeoutMs: config.JOB_TIMEOUT_SECONDS * 1000,
-      },
-      data,
-    );
-  },
-});
-
-const reconcilerLoop = startReconcilerLoop(
-  {
-    db,
-    queue,
-    queuedAfterSeconds: config.RECONCILE_AFTER_SECONDS,
-    stuckAfterSeconds: config.JOB_TIMEOUT_SECONDS + STUCK_BUFFER_SECONDS,
-    logger,
-  },
-  config.RECONCILE_INTERVAL_SECONDS * 1000,
-);
-
-logger.info(
-  {
-    concurrency: config.WORKER_CONCURRENCY,
-    jobTimeoutSeconds: config.JOB_TIMEOUT_SECONDS,
-    reconcileIntervalSeconds: config.RECONCILE_INTERVAL_SECONDS,
-    reconcileAfterSeconds: config.RECONCILE_AFTER_SECONDS,
-  },
-  'Worker started',
-);
-
-let shuttingDown = false;
-
-function shutdown(signal: string): void {
-  if (shuttingDown) {
-    return;
+async function buildHandler(): Promise<SubmissionHandler> {
+  if (config.WORKER_HANDLER === 'demo') {
+    logger.warn({ demo: true }, 'DEMO HANDLER ACTIVE: no grading is performed');
+    return createDemoHandler({ logger });
   }
-  shuttingDown = true;
-  logger.info({ signal }, 'Received shutdown signal, waiting for active jobs');
 
-  reconcilerLoop.stop();
+  const sandbox = createSandboxRunner({ root: config.SANDBOX_ROOT!, logger });
+  await sandbox.verifySupport();
+  await sandbox.removeStaleSandboxes(300);
 
-  const forceExitTimer = setTimeout(() => {
-    logger.error({}, 'Graceful shutdown timed out, forcing exit');
-    process.exit(1);
-  }, SHUTDOWN_TIMEOUT_MS);
-  forceExitTimer.unref();
+  for (const image of [config.NODE_CRUD_DEPS_IMAGE, config.NODE_CRUD_HARNESS_IMAGE]) {
+    try {
+      await execFileAsync('docker', ['image', 'inspect', image], {
+        env: buildDockerEnv(),
+        encoding: 'utf8',
+      });
+    } catch {
+      throw new Error(`Required Docker image is missing: ${image}`);
+    }
+  }
 
-  void worker
-    .close()
-    .then(() => queue.close())
-    .then(() => db.$disconnect())
-    .then(() => {
-      clearTimeout(forceExitTimer);
-      logger.info({ signal }, 'Worker shutdown complete');
-      process.exit(0);
-    })
-    .catch((err: unknown) => {
-      clearTimeout(forceExitTimer);
-      logger.error(
-        { errorType: err instanceof Error ? err.name : 'Error' },
-        'Error during worker shutdown',
-      );
-      process.exit(1);
-    });
+  const ghAppConfig = loadGithubAppConfig(process.env);
+  if (!ghAppConfig) {
+    throw new Error('Invalid GitHub App configuration');
+  }
+  const github = createInstallationTokenProvider({
+    appId: ghAppConfig.appId,
+    privateKey: ghAppConfig.privateKey,
+    logger,
+  });
+
+  const candidates = [
+    resolve(__dirname, '../../../challenges/node-crud/harness'),
+    resolve(__dirname, '../../challenges/node-crud/harness'),
+  ];
+  const harnessDir = candidates.find((p) => existsSync(p));
+  if (!harnessDir) {
+    throw new Error('Unable to locate challenges/node-crud/harness directory');
+  }
+
+  const registry = createRunnerRegistry();
+  registry.register(
+    createNodeCrudRunner({
+      sandbox,
+      harnessDir,
+      depsImage: config.NODE_CRUD_DEPS_IMAGE,
+      harnessImage: config.NODE_CRUD_HARNESS_IMAGE,
+      expectedPort: 3000,
+      templateDependencies: ['express'],
+    }),
+  );
+
+  return createRunnerHandler({
+    db,
+    registry,
+    github,
+    sandboxRoot: config.SANDBOX_ROOT!,
+    logger,
+  });
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+async function start(): Promise<void> {
+  let handler: SubmissionHandler;
+  try {
+    handler = await buildHandler();
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `FATAL: Failed to start worker in ${config.WORKER_HANDLER} mode: ${message}\n`,
+    );
+    await queue.close().catch(() => {});
+    await db.$disconnect().catch(() => {});
+    process.exit(1);
+  }
+
+  const worker = createSubmissionWorker({
+    redisUrl: config.REDIS_URL,
+    concurrency: config.WORKER_CONCURRENCY,
+    logger,
+    processor: async (data, _attempt, meta) => {
+      await processSubmission(
+        {
+          db,
+          handler,
+          logger,
+          attemptsMade: meta.attemptsMade,
+          maxAttempts: meta.maxAttempts,
+          jobTimeoutMs: config.JOB_TIMEOUT_SECONDS * 1000,
+        },
+        data,
+      );
+    },
+  });
+
+  const reconcilerLoop = startReconcilerLoop(
+    {
+      db,
+      queue,
+      queuedAfterSeconds: config.RECONCILE_AFTER_SECONDS,
+      stuckAfterSeconds: config.JOB_TIMEOUT_SECONDS + STUCK_BUFFER_SECONDS,
+      logger,
+    },
+    config.RECONCILE_INTERVAL_SECONDS * 1000,
+  );
+
+  logger.info(
+    {
+      handler: config.WORKER_HANDLER,
+      concurrency: config.WORKER_CONCURRENCY,
+      jobTimeoutSeconds: config.JOB_TIMEOUT_SECONDS,
+      reconcileIntervalSeconds: config.RECONCILE_INTERVAL_SECONDS,
+      reconcileAfterSeconds: config.RECONCILE_AFTER_SECONDS,
+    },
+    'Worker started',
+  );
+
+  let shuttingDown = false;
+
+  function shutdown(signal: string): void {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    logger.info({ signal }, 'Received shutdown signal, waiting for active jobs');
+
+    reconcilerLoop.stop();
+
+    const forceExitTimer = setTimeout(() => {
+      logger.error({}, 'Graceful shutdown timed out, forcing exit');
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExitTimer.unref();
+
+    void worker
+      .close()
+      .then(() => queue.close())
+      .then(() => db.$disconnect())
+      .then(() => {
+        clearTimeout(forceExitTimer);
+        logger.info({ signal }, 'Worker shutdown complete');
+        process.exit(0);
+      })
+      .catch((err: unknown) => {
+        clearTimeout(forceExitTimer);
+        logger.error(
+          { errorType: err instanceof Error ? err.name : 'Error' },
+          'Error during worker shutdown',
+        );
+        process.exit(1);
+      });
+  }
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}
+
+void start();
