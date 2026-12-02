@@ -2,11 +2,13 @@ import { execFile } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -133,6 +135,10 @@ describe.runIf(process.env.SANDBOX_TESTS === '1')('node-crud Docker integration 
 
   it('removes committed node_modules, reports committed_node_modules, and does not use the fake module', async () => {
     const ws = copyFixture('committed-node-modules');
+    // Populate node_modules inside the temp copy since .gitignore excludes node_modules from git.
+    mkdirSync(join(ws, 'node_modules/fake-pkg'), { recursive: true });
+    writeFileSync(join(ws, 'node_modules/fake-pkg/index.js'), 'module.exports = {};\n');
+    makeWorldReadable(join(ws, 'node_modules'));
     const res = await runner.run({ workspaceDir: ws });
 
     expect(res.findings.some((f) => f.code === 'committed_node_modules')).toBe(true);
