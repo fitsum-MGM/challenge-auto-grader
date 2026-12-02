@@ -1,0 +1,79 @@
+{
+  "no-validation": {
+    "required": [
+      "validation-missing-name",
+      "validation-age-not-number",
+      "validation-hobbies-not-array",
+      "validation-hobbies-not-strings"
+    ],
+    "recommended": []
+  },
+  "wrong-create-status": {
+    "required": [
+      "create-person",
+      "create-empty-hobbies",
+      "server-generates-id",
+      "get-person-by-id",
+      "list-contains-created",
+      "update-person",
+      "delete-person"
+    ],
+    "recommended": []
+  },
+  "no-cors": {
+    "required": ["cors-simple"],
+    "recommended": ["cors-preflight"]
+  },
+  "crash-on-bad-json": {
+    "required": ["malformed-json", "cors-simple"],
+    "recommended": [
+      "get-unknown-person",
+      "update-unknown-person",
+      "delete-unknown-person",
+      "invalid-uuid",
+      "cors-preflight",
+      "json-content-type"
+    ]
+  },
+  "trusts-client-id": {
+    "required": ["server-generates-id"],
+    "recommended": []
+  },
+  "hardcoded-responses": {
+    "required": [
+      "create-person",
+      "create-empty-hobbies",
+      "server-generates-id",
+      "get-person-by-id",
+      "list-contains-created",
+      "update-person",
+      "delete-person",
+      "validation-missing-name",
+      "validation-age-not-number",
+      "validation-hobbies-not-array",
+      "validation-hobbies-not-strings"
+    ],
+    "recommended": [
+      "get-unknown-person",
+      "update-unknown-person",
+      "delete-unknown-person",
+      "invalid-uuid"
+    ]
+  },
+  "html-404": {
+    "required": ["unknown-route"],
+    "recommended": []
+  },
+  "leaks-stack": {
+    "required": [],
+    "recommended": ["no-stack-leak"]
+  },
+  "no-404-for-unknown-person": {
+    "required": ["delete-person"],
+    "recommended": ["get-unknown-person", "update-unknown-person", "delete-unknown-person"]
+  },
+  "listens-on-other-port": {
+    "required": [],
+    "recommended": []
+  }
+}

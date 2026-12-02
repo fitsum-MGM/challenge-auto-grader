@@ -14,7 +14,14 @@ const nodeGlobals = /** @type {Record<string, 'readonly'>} */ ({
 export default tseslint.config(
   // ── Global ignores ────────────────────────────────────────────────────────
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'packages/db/src/generated/**'],
+    // Challenge fixtures are deliberately odd or hostile
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/coverage/**',
+      'packages/db/src/generated/**',
+      'challenges/node-crud/**',
+    ],
   },
 
   // ── Node globals for this config file ────────────────────────────────────

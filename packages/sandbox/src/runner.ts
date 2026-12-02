@@ -215,6 +215,13 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
     const awaitKill = (): Promise<void> | null => killInFlight;
 
     const collector = new OutputCollector(effectiveLimits.maxOutputBytes, triggerKill);
+    const onAbort = (): void => {
+      triggerKill();
+    };
+    if (input.signal?.aborted) {
+      throw new Error('Sandbox run aborted');
+    }
+    input.signal?.addEventListener('abort', onAbort, { once: true });
 
     try {
       const child = spawn(dockerBinary, args, {
@@ -295,6 +302,7 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
         durationMs,
       };
     } finally {
+      input.signal?.removeEventListener('abort', onAbort);
       await removeContainer(containerName);
     }
   }
@@ -493,7 +501,15 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
       realRoot,
     );
 
+    if (input.signal?.aborted) {
+      throw new Error('Sandbox run aborted');
+    }
+
     const serverContainer = await startContainer(input.server);
+    const onAbort = (): void => {
+      void serverContainer.stop();
+    };
+    input.signal?.addEventListener('abort', onAbort, { once: true });
     const watchdog = setTimeout(() => {
       void serverContainer.stop();
     }, harnessLimits.timeoutMs + SERVER_WATCHDOG_GRACE_MS);
@@ -518,6 +534,7 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
       const harnessResult = await run({
         ...input.harness,
         networkMode: { kind: 'container', name: serverContainer.name },
+        signal: input.signal,
       });
 
       const finalState = await serverContainer.getState();
@@ -534,6 +551,7 @@ export function createSandboxRunner(options: CreateSandboxRunnerOptions): Sandbo
         },
       };
     } finally {
+      input.signal?.removeEventListener('abort', onAbort);
       clearTimeout(watchdog);
       await serverContainer.stop();
     }
