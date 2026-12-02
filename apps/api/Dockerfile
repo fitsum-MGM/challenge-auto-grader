@@ -11,6 +11,7 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/github/package.json ./packages/github/
 COPY packages/queue/package.json ./packages/queue/
 COPY packages/runners/package.json ./packages/runners/
+COPY packages/sandbox/package.json ./packages/sandbox/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
@@ -49,6 +50,7 @@ COPY packages/auth/package.json ./packages/auth/
 COPY packages/github/package.json ./packages/github/
 COPY packages/queue/package.json ./packages/queue/
 COPY packages/runners/package.json ./packages/runners/
+COPY packages/sandbox/package.json ./packages/sandbox/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
