@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@grader/sandbox": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -393,5 +393,46 @@ process.exit(1);
         rmSync(fakeDir, { recursive: true, force: true });
       }
     });
+    it('stops the server container when the abort signal fires', async () => {
+      const fakeDir = mkdtempSync(join(tmpdir(), 'sandbox-fake-abort-'));
+      const callsLog = join(fakeDir, 'calls.log');
+      const fakeDocker = createFakeDockerScript(fakeDir, callsLog, {
+        serverRunning: true,
+        harnessHang: true,
+      });
+      const runner = createSandboxRunner({ root: rootDir, dockerBinary: fakeDocker });
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 120);
+
+      try {
+        await runner
+          .runWithServer({
+            server: {
+              image: 'node:26-slim',
+              command: ['node', '-e', 'setInterval(()=>{},1000)'],
+              workspaceDir: validWorkspace,
+            },
+            harness: {
+              image: 'node:26-slim',
+              command: ['node', '-e', 'setInterval(()=>{},1000)'],
+              workspaceDir: validWorkspace,
+              limits: { timeoutMs: 10_000 },
+            },
+            signal: controller.signal,
+          })
+          .catch(() => {});
+
+        const serverName = readFileSync(join(fakeDir, 'server-name'), 'utf8').trim();
+        const calls = readFileSync(callsLog, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line) as string[]);
+
+        const serverRmCalls = calls.filter((c) => c[0] === 'rm' && c.includes(serverName));
+        expect(serverRmCalls).toHaveLength(1);
+      } finally {
+        rmSync(fakeDir, { recursive: true, force: true });
+      }
+    });
   });
 });

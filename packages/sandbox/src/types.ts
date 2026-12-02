@@ -43,6 +43,7 @@ export interface SandboxRunInput {
   env?: Record<string, string>;
   limits?: SandboxLimits;
   networkMode?: SandboxNetworkMode;
+  signal?: AbortSignal;
 }
 
 export type SandboxInput = SandboxRunInput;
@@ -96,6 +97,7 @@ export interface RunWithServerInput {
   server: SandboxRunInput;
   harness: SandboxRunInput;
   logsMaxBytes?: number;
+  signal?: AbortSignal;
 }
 
 export interface RunWithServerResult {

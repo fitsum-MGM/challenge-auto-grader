@@ -42,3 +42,4 @@ export {
   createRunnerRegistry,
   type RunnerRegistry,
 } from './registry.js';
+export { createNodeCrudRunner, type CreateNodeCrudRunnerOptions } from './node-crud/index.js';
