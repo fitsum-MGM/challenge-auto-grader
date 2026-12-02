@@ -3,3 +3,5 @@ node_modules
 package-lock.json
 coverage
 packages/db/src/generated
+# Challenge fixtures are deliberately odd or hostile
+challenges/node-crud
