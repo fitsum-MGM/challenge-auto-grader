@@ -15,6 +15,7 @@
     "@grader/queue": "*",
     "@grader/runners": "*",
     "@grader/sandbox": "*",
+    "@grader/scoring": "*",
     "@grader/shared": "*"
   },
   "devDependencies": {
