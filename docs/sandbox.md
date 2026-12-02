@@ -79,6 +79,19 @@ Caller-supplied `limits` are validated to be positive numbers and silently clamp
 - Uses an allowlist USTAR parser that accepts only regular files, directories, and PAX metadata headers, rejecting absolute paths, `..` traversal, symlinks, hard links, and character/block devices.
 - Extracts into a fresh `sub-*` directory under `sandboxRoot` and removes it on error or via `cleanup()` / `withSubmissionWorkspace()`.
 
+### 6. Server + Harness Isolation (`runWithServer`)
+
+When grading a submission that runs an untrusted server (e.g., an HTTP API), `runWithServer()` runs two separate containers with a strict trust boundary:
+
+- **Server container (untrusted):** Started via `startContainer()` with `--detach` and `--network none` (plus all standard hardening flags, resource limits, and read-only mounts). Its stdout/stderr (`server.logs`, capped at `logsMaxBytes`, default `65536` bytes) is **untrusted** and must never be parsed as test results.
+- **Harness container (trusted test runner):** Started via `run()` with `--network container:<serverName>` and all standard hardening flags.
+- **What each container can and cannot see:**
+  - **Shared:** Only the loopback network namespace (`127.0.0.1`), which still has no external network or DNS access because the server container uses `--network none`.
+  - **Isolated:** Separate PID namespaces (the server cannot see or signal harness processes in `/proc`), separate filesystems and `/tmp` tmpfs mounts (the server cannot read harness files or write to harness file descriptors), and separate `stdout`/`stderr` streams.
+- **Why only harness `stdout` is trusted:** Because the two containers do not share processes, `/proc`, filesystems, or stdio descriptors, the untrusted server cannot forge test output onto the harness `stdout`.
+- **Why a runner may only join its own containers:** `networkMode: { kind: 'container', name }` requires `name` to match `/^grader-sandbox-[a-f0-9]{16}$/` and to be present in the runner instance's active `Set` of started containers (removed on `stop()`). This prevents callers or compromised inputs from joining arbitrary Docker containers (such as Postgres, Redis, or host-networked services).
+- **Lifecycle & watchdog:** Inputs for both containers are validated before either starts. If the server exits before the harness starts, the harness is skipped (`harness: null`, `server.exitedEarly: true`). A watchdog stops the server after `harness.limits.timeoutMs + 10s`, and `finally` always kills and removes the server container.
+
 ## Pulling the Sandbox Image
 
 Because the runner sets `--pull never`, the sandbox image must be pulled onto the worker host (and CI runner) ahead of time:

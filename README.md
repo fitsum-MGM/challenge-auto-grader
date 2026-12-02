@@ -124,6 +124,8 @@ The current login rate limiter uses an in-memory store per API process. Counters
 
 `@grader/sandbox` runs untrusted code inside isolated Docker containers (`--network none`, `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--user 65534:65534`, `--pids-limit`, `--memory`/`--memory-swap`, `--cpus`, `--tmpfs /tmp:rw,noexec,nosuid,nodev`, `--pull never`).
 
+For challenges that expose a network server, `runWithServer()` runs the untrusted server in container A (`--network none`) and a separate test harness in container B (`--network container:<server>`). They share only the empty loopback namespace (`127.0.0.1`) while keeping separate PID namespaces, filesystems, `/tmp` mounts, and `stdout`/`stderr` streams—so only the harness `stdout` is trusted, and a runner only permits joining `grader-sandbox-*` containers that it started and still tracks as running. See [docs/sandbox.md](docs/sandbox.md) for the full threat model and trust boundary.
+
 ### Requirements
 
 - A running Docker daemon accessible to the user running the service/tests.
