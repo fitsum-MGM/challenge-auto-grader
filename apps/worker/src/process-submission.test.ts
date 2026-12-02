@@ -537,6 +537,10 @@ describe('processSubmission', () => {
     await aStarted;
 
     // Simulate recovery B taking over while A is still blocked.
+    await db.gradingRun.updateMany({
+      where: { submissionId: submission.id, status: 'running' },
+      data: { startedAt: new Date(Date.now() - 1_000) },
+    });
     const outcomeB = await processSubmission(
       {
         db,
