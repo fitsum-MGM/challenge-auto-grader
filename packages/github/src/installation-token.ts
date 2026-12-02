@@ -28,6 +28,7 @@ export interface InstallationTokenProviderConfig {
   apiBaseUrl?: string;
   timeoutMs?: number;
   refreshSkewSeconds?: number;
+  installationIdCacheTtlSeconds?: number;
 }
 
 export interface InstallationTokenProvider {
@@ -35,6 +36,7 @@ export interface InstallationTokenProvider {
     installationId: number,
     options?: InstallationTokenOptions,
   ): Promise<InstallationTokenResult>;
+  getRepositoryInstallationId(owner: string, repo: string): Promise<number>;
 }
 
 const REPO_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -42,6 +44,7 @@ const PERMISSION_KEY_PATTERN = /^[a-z_]{1,50}$/;
 const DEFAULT_API_BASE_URL = 'https://api.github.com';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_REFRESH_SKEW_SECONDS = 300;
+const DEFAULT_INSTALLATION_ID_TTL_SECONDS = 3600;
 const GITHUB_API_VERSION = '2022-11-28';
 const USER_AGENT = 'challenge-auto-grader';
 
@@ -49,6 +52,21 @@ const tokenResponseSchema = z.object({
   token: z.string().min(1),
   expires_at: z.iso.datetime({ offset: true }),
 });
+
+const installationIdResponseSchema = z.object({
+  id: z.number().int().positive(),
+});
+
+function validateOwnerOrRepo(segment: string): void {
+  if (
+    typeof segment !== 'string' ||
+    !REPO_NAME_PATTERN.test(segment) ||
+    segment.includes('..') ||
+    segment === '.'
+  ) {
+    throw new GitHubAuthError('invalid_input');
+  }
+}
 
 function validateInputs(installationId: number, options?: InstallationTokenOptions): void {
   if (
@@ -136,22 +154,25 @@ export function createInstallationTokenProvider(
   const apiBaseUrl = (config.apiBaseUrl ?? DEFAULT_API_BASE_URL).replace(/\/+$/, '');
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const refreshSkewSeconds = config.refreshSkewSeconds ?? DEFAULT_REFRESH_SKEW_SECONDS;
+  const installationIdTtlSeconds =
+    config.installationIdCacheTtlSeconds ?? DEFAULT_INSTALLATION_ID_TTL_SECONDS;
 
   const cache = new Map<string, InstallationTokenResult>();
   const inFlight = new Map<string, Promise<InstallationTokenResult>>();
+  const installationIdCache = new Map<string, { id: number; expiresAtSeconds: number }>();
+  const installationIdInFlight = new Map<string, Promise<number>>();
 
-  async function fetchInstallationToken(
-    installationId: number,
-    options?: InstallationTokenOptions,
-  ): Promise<InstallationTokenResult> {
+  async function requestAppJson(
+    url: string,
+    method: 'GET' | 'POST',
+    body?: string,
+  ): Promise<unknown> {
     const jwt = await createAppJwt({
       appId: config.appId,
       privateKey: config.privateKey,
       now: nowFn,
     });
 
-    const url = `${apiBaseUrl}/app/installations/${installationId}/access_tokens`;
-    const body = buildRequestBody(options);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${jwt}`,
       Accept: 'application/vnd.github+json',
@@ -174,7 +195,7 @@ export function createInstallationTokenProvider(
     let response: Response;
     try {
       const requestInit: RequestInit = {
-        method: 'POST',
+        method,
         headers,
         signal: controller.signal,
         ...(body !== undefined ? { body } : {}),
@@ -198,12 +219,20 @@ export function createInstallationTokenProvider(
       throw new GitHubAuthError('http_error', response.status);
     }
 
-    let rawJson: unknown;
     try {
-      rawJson = await response.json();
+      return await response.json();
     } catch {
       throw new GitHubAuthError('invalid_response');
     }
+  }
+
+  async function fetchInstallationToken(
+    installationId: number,
+    options?: InstallationTokenOptions,
+  ): Promise<InstallationTokenResult> {
+    const url = `${apiBaseUrl}/app/installations/${installationId}/access_tokens`;
+    const body = buildRequestBody(options);
+    const rawJson = await requestAppJson(url, 'POST', body);
 
     const parsed = tokenResponseSchema.safeParse(rawJson);
     if (!parsed.success) {
@@ -222,6 +251,23 @@ export function createInstallationTokenProvider(
     );
 
     return result;
+  }
+
+  async function fetchRepositoryInstallationId(owner: string, repo: string): Promise<number> {
+    const url = `${apiBaseUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/installation`;
+    const rawJson = await requestAppJson(url, 'GET');
+
+    const parsed = installationIdResponseSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      throw new GitHubAuthError('invalid_response');
+    }
+
+    config.logger?.info(
+      { owner, repo, installationId: parsed.data.id },
+      'Resolved GitHub repository installation ID',
+    );
+
+    return parsed.data.id;
   }
 
   return {
@@ -257,6 +303,38 @@ export function createInstallationTokenProvider(
         });
 
       inFlight.set(cacheKey, promise);
+      return promise;
+    },
+
+    async getRepositoryInstallationId(owner: string, repo: string): Promise<number> {
+      validateOwnerOrRepo(owner);
+      validateOwnerOrRepo(repo);
+
+      const cacheKey = `${owner}/${repo}`;
+      const nowSeconds = Math.floor(nowFn());
+      const cached = installationIdCache.get(cacheKey);
+      if (cached !== undefined && cached.expiresAtSeconds > nowSeconds) {
+        return cached.id;
+      }
+
+      const existingFlight = installationIdInFlight.get(cacheKey);
+      if (existingFlight !== undefined) {
+        return existingFlight;
+      }
+
+      const promise = fetchRepositoryInstallationId(owner, repo)
+        .then((id) => {
+          installationIdCache.set(cacheKey, {
+            id,
+            expiresAtSeconds: nowSeconds + installationIdTtlSeconds,
+          });
+          return id;
+        })
+        .finally(() => {
+          installationIdInFlight.delete(cacheKey);
+        });
+
+      installationIdInFlight.set(cacheKey, promise);
       return promise;
     },
   };

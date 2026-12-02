@@ -350,4 +350,122 @@ describe('createInstallationTokenProvider', () => {
       expect(serialized).not.toContain(secretToken);
     }
   });
+
+  describe('getRepositoryInstallationId', () => {
+    it('fetches and caches the installation id for a valid owner and repo', async () => {
+      let nowSeconds = 1_700_000_000;
+      const fetchMock = vi.fn<typeof globalThis.fetch>((input, init) => {
+        expect(input).toBe('https://api.github.com/repos/my-org/node-crud/installation');
+        expect(init?.method).toBe('GET');
+        return Promise.resolve(
+          new Response(JSON.stringify({ id: 987654 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      });
+
+      const provider = createInstallationTokenProvider({
+        appId: 4242,
+        privateKey,
+        fetch: fetchMock,
+        now: () => nowSeconds,
+        installationIdCacheTtlSeconds: 600,
+      });
+
+      expect(await provider.getRepositoryInstallationId('my-org', 'node-crud')).toBe(987654);
+      expect(await provider.getRepositoryInstallationId('my-org', 'node-crud')).toBe(987654);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      nowSeconds += 601;
+      expect(await provider.getRepositoryInstallationId('my-org', 'node-crud')).toBe(987654);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('throws GitHubAuthError http_error on 404 and 500 without leaking response body or JWT', async () => {
+      for (const status of [404, 500]) {
+        let lastJwt = '';
+        const fetchMock = vi.fn<typeof globalThis.fetch>((_input, init) => {
+          const headers = init?.headers as Record<string, string>;
+          lastJwt = headers['Authorization'].slice('Bearer '.length);
+          return Promise.resolve(new Response(`secret-body-${lastJwt}`, { status }));
+        });
+        const provider = createInstallationTokenProvider({
+          appId: 4242,
+          privateKey,
+          fetch: fetchMock,
+        });
+
+        let caught: unknown;
+        try {
+          await provider.getRepositoryInstallationId('my-org', 'node-crud');
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(GitHubAuthError);
+        expect((caught as GitHubAuthError).code).toBe('http_error');
+        expect((caught as GitHubAuthError).status).toBe(status);
+        expect((caught as GitHubAuthError).message).not.toContain(lastJwt);
+        expect((caught as GitHubAuthError).message).not.toContain('secret-body');
+      }
+    });
+
+    it('throws GitHubAuthError timeout when the request exceeds timeoutMs', async () => {
+      const fetchMock = vi.fn<typeof globalThis.fetch>(() => new Promise(() => {}));
+      const provider = createInstallationTokenProvider({
+        appId: 4242,
+        privateKey,
+        fetch: fetchMock,
+        timeoutMs: 30,
+      });
+
+      await expect(
+        provider.getRepositoryInstallationId('my-org', 'node-crud'),
+      ).rejects.toMatchObject({
+        name: 'GitHubAuthError',
+        code: 'timeout',
+      });
+    });
+
+    it('throws GitHubAuthError invalid_response when response JSON has invalid shape', async () => {
+      const fetchMock = vi.fn<typeof globalThis.fetch>(() =>
+        Promise.resolve(new Response(JSON.stringify({ id: 'not-a-number' }), { status: 200 })),
+      );
+      const provider = createInstallationTokenProvider({
+        appId: 4242,
+        privateKey,
+        fetch: fetchMock,
+      });
+
+      await expect(
+        provider.getRepositoryInstallationId('my-org', 'node-crud'),
+      ).rejects.toMatchObject({
+        name: 'GitHubAuthError',
+        code: 'invalid_response',
+      });
+    });
+
+    it.each<[string, string]>([
+      ['../evil', 'repo'],
+      ['owner', '../evil'],
+      ['owner/sub', 'repo'],
+      ['owner', 'repo?x=1'],
+      ['.', 'repo'],
+      ['owner', ''],
+      ['owner with space', 'repo'],
+    ])('rejects hostile owner/repo (%s / %s) before any fetch', async (owner, repo) => {
+      const fetchMock = vi.fn<typeof globalThis.fetch>();
+      const provider = createInstallationTokenProvider({
+        appId: 4242,
+        privateKey,
+        fetch: fetchMock,
+      });
+
+      await expect(provider.getRepositoryInstallationId(owner, repo)).rejects.toMatchObject({
+        name: 'GitHubAuthError',
+        code: 'invalid_input',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
 });
