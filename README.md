@@ -152,4 +152,6 @@ SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
 
 ## Scores
 
+See [docs/scoring.md](docs/scoring.md) for the scoring model, category weights, scorability rules, and worked examples (and [docs/adr/012-scoring-model.md](docs/adr/012-scoring-model.md) for the design rationale).
+
 Each scorable grading run produces one row in `results` containing `tests_passed`, `tests_total`, `score_total` (`0.00`–`100.00`), `score_breakdown` (per-category scores, effective weights, and requirement checklist details), and `quality` (runner findings, server status, and attempt selection metadata). Stored scores are **advisory** to support human review and are never used as an automatic pass/fail gate without reviewer inspection.
