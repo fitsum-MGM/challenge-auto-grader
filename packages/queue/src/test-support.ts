@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createFeedbackQueue, type FeedbackQueue } from './feedback-queue.js';
 import { createSubmissionQueue, type SubmissionQueue } from './queue.js';
 
 const TEST_REDIS_DB_PATH = '/15';
@@ -65,6 +66,42 @@ export function createTestSubmissionQueue(redisUrl: string | undefined): TestSub
     prefix,
     async cleanup(): Promise<void> {
       const client = await submissionQueue.queue.backend.client;
+      const pattern = `${prefix}:*`;
+      let cursor = '0';
+
+      do {
+        const [nextCursor, keys] = await client.scan(cursor, { MATCH: pattern, COUNT: SCAN_COUNT });
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await client.del(...keys);
+        }
+      } while (cursor !== '0');
+    },
+  };
+}
+
+export interface TestFeedbackQueue extends FeedbackQueue {
+  prefix: string;
+  /**
+   * Deletes only keys under this test queue's random prefix using SCAN (never KEYS/FLUSHDB/FLUSHALL).
+   */
+  cleanup(): Promise<void>;
+}
+
+/**
+ * Test-only export: creates a feedback queue isolated under a random per-file prefix
+ * on Redis database 15, along with a prefix-scoped SCAN+DEL cleanup helper.
+ */
+export function createTestFeedbackQueue(redisUrl: string | undefined): TestFeedbackQueue {
+  const validatedUrl = assertTestRedisUrl(redisUrl);
+  const prefix = `bull-test-${randomUUID()}`;
+  const feedbackQueue = createFeedbackQueue({ redisUrl: validatedUrl, prefix });
+
+  return {
+    ...feedbackQueue,
+    prefix,
+    async cleanup(): Promise<void> {
+      const client = await feedbackQueue.queue.backend.client;
       const pattern = `${prefix}:*`;
       let cursor = '0';
 
