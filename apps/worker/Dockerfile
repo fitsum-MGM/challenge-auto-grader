@@ -35,6 +35,8 @@ COPY packages/runners/tsconfig.json ./packages/runners/
 COPY packages/runners/src ./packages/runners/src
 COPY packages/scoring/tsconfig.json ./packages/scoring/
 COPY packages/scoring/src ./packages/scoring/src
+COPY packages/feedback/tsconfig.json ./packages/feedback/
+COPY packages/feedback/src ./packages/feedback/src
 COPY packages/db/tsconfig.json packages/db/prisma.config.ts ./packages/db/
 COPY packages/db/prisma ./packages/db/prisma
 COPY packages/db/src ./packages/db/src
@@ -43,7 +45,7 @@ COPY apps/worker/src ./apps/worker/src
 
 # Build in dependency order: shared, auth, github, queue, sandbox, runners, scoring -> db (after prisma generate) -> worker.
 RUN npm run db:generate --workspace=packages/db \
-  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring \
+  && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback \
   && npm run build --workspace=packages/db \
   && npm run build --workspace=apps/worker
 
@@ -76,6 +78,7 @@ COPY --from=build /app/packages/queue/dist ./packages/queue/dist
 COPY --from=build /app/packages/sandbox/dist ./packages/sandbox/dist
 COPY --from=build /app/packages/runners/dist ./packages/runners/dist
 COPY --from=build /app/packages/scoring/dist ./packages/scoring/dist
+COPY --from=build /app/packages/feedback/dist ./packages/feedback/dist
 COPY --from=build /app/packages/db/dist ./packages/db/dist
 COPY --from=build /app/apps/worker/dist ./apps/worker/dist
 
