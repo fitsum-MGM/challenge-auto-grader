@@ -5,6 +5,9 @@ import { assertTestDatabaseUrl } from './test-guard.js';
 
 const ALL_TABLES = [
   'audit_log',
+  'submission_statuses',
+  'pr_comments',
+  'score_adjustments',
   'similarity_flags',
   'results',
   'grading_runs',
@@ -608,6 +611,67 @@ describe('database schema and constraints', () => {
       });
 
       await expect(db.user.delete({ where: { id: user.id } })).rejects.toSatisfy(
+        (err: unknown) => getPrismaCode(err) === 'P2003',
+      );
+    });
+  });
+
+  describe('feedback tracking tables', () => {
+    it('rejects invalid submission_statuses.state', async () => {
+      const { submission } = await createSubmissionFixtures();
+      await expect(
+        db.submissionStatusRecord.create({
+          data: { submissionId: submission.id, state: 'failure' },
+        }),
+      ).rejects.toSatisfy((err: unknown) => getPgCode(err) === '23514');
+    });
+
+    it('rejects pr_comments with pr_number 0', async () => {
+      const { challenge } = await createSubmissionFixtures();
+      await expect(
+        db.prComment.create({
+          data: { challengeId: challenge.id, prNumber: 0, commentId: 123n },
+        }),
+      ).rejects.toSatisfy((err: unknown) => getPgCode(err) === '23514');
+    });
+
+    it('rejects pr_comments with comment_id 0', async () => {
+      const { challenge } = await createSubmissionFixtures();
+      await expect(
+        db.prComment.create({
+          data: { challengeId: challenge.id, prNumber: 1, commentId: 0n },
+        }),
+      ).rejects.toSatisfy((err: unknown) => getPgCode(err) === '23514');
+    });
+
+    it('rejects duplicate (challenge_id, pr_number) in pr_comments', async () => {
+      const { challenge } = await createSubmissionFixtures();
+      await db.prComment.create({
+        data: { challengeId: challenge.id, prNumber: 7, commentId: 1001n },
+      });
+      await expect(
+        db.prComment.create({
+          data: { challengeId: challenge.id, prNumber: 7, commentId: 1002n },
+        }),
+      ).rejects.toSatisfy((err: unknown) => getPrismaCode(err) === 'P2002');
+    });
+
+    it('rejects deleting a submission that has submission_statuses rows', async () => {
+      const { submission } = await createSubmissionFixtures();
+      await db.submissionStatusRecord.create({
+        data: { submissionId: submission.id, state: 'pending' },
+      });
+      await expect(db.submission.delete({ where: { id: submission.id } })).rejects.toSatisfy(
+        (err: unknown) => getPrismaCode(err) === 'P2003',
+      );
+    });
+
+    it('rejects deleting a challenge that has pr_comments rows', async () => {
+      const { challenge } = await createSubmissionFixtures();
+      await db.prComment.create({
+        data: { challengeId: challenge.id, prNumber: 9, commentId: 2001n },
+      });
+      await expect(db.challenge.delete({ where: { id: challenge.id } })).rejects.toSatisfy(
         (err: unknown) => getPrismaCode(err) === 'P2003',
       );
     });

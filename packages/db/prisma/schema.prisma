@@ -34,6 +34,7 @@ model Challenge {
   config      Json
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
   submissions Submission[]
+  prComments  PrComment[]
 
   @@map("challenges")
 }
@@ -59,8 +60,9 @@ model Submission {
   challenge        Challenge        @relation(fields: [challengeId], references: [id], onDelete: Restrict)
   candidate        Candidate        @relation(fields: [candidateId], references: [id], onDelete: Restrict)
   gradingRuns      GradingRun[]
-  similarityFlagsA SimilarityFlag[] @relation("SimilaritySubmissionA")
-  similarityFlagsB SimilarityFlag[] @relation("SimilaritySubmissionB")
+  similarityFlagsA SimilarityFlag[]        @relation("SimilaritySubmissionA")
+  similarityFlagsB SimilarityFlag[]        @relation("SimilaritySubmissionB")
+  submissionStatus SubmissionStatusRecord?
 
   @@unique([challengeId, candidateId, commitSha])
   @@index([status])
@@ -112,6 +114,27 @@ model ScoreAdjustment {
 
   @@index([resultId])
   @@map("score_adjustments")
+}
+
+model SubmissionStatusRecord {
+  submissionId String     @id @map("submission_id") @db.Uuid
+  state        String
+  postedAt     DateTime   @default(now()) @map("posted_at") @db.Timestamptz
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@map("submission_statuses")
+}
+
+model PrComment {
+  id          String    @id @default(uuid()) @db.Uuid
+  challengeId String    @map("challenge_id") @db.Uuid
+  prNumber    Int       @map("pr_number")
+  commentId   BigInt    @map("comment_id")
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  @@unique([challengeId, prNumber])
+  @@map("pr_comments")
 }
 
 model SimilarityFlag {
