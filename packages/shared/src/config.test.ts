@@ -332,4 +332,49 @@ describe('loadWorkerConfig', () => {
     expect(config.SANDBOX_ROOT).toBe('/var/lib/grader/sandboxes');
     expect(config.GITHUB_APP_ID).toBe('12345');
   });
+
+  it('defaults GITHUB_FEEDBACK_ENABLED to false and FEEDBACK_CONCURRENCY to 2', () => {
+    const config = loadWorkerConfig(validWorkerEnv);
+    expect(config.GITHUB_FEEDBACK_ENABLED).toBe(false);
+    expect(config.FEEDBACK_CONCURRENCY).toBe(2);
+  });
+
+  it('rejects non-boolean strings such as "yes" for GITHUB_FEEDBACK_ENABLED', () => {
+    expect(() => loadWorkerConfig({ ...validWorkerEnv, GITHUB_FEEDBACK_ENABLED: 'yes' })).toThrow(
+      ConfigError,
+    );
+  });
+
+  it('validates FEEDBACK_CONCURRENCY bounds (1..8)', () => {
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, FEEDBACK_CONCURRENCY: '1' }).FEEDBACK_CONCURRENCY,
+    ).toBe(1);
+    expect(
+      loadWorkerConfig({ ...validWorkerEnv, FEEDBACK_CONCURRENCY: '8' }).FEEDBACK_CONCURRENCY,
+    ).toBe(8);
+
+    for (const bad of ['0', '9', '1.5', 'abc', '']) {
+      expect(() => loadWorkerConfig({ ...validWorkerEnv, FEEDBACK_CONCURRENCY: bad })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+
+  it('requires GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY when GITHUB_FEEDBACK_ENABLED=true without printing values', () => {
+    const secretCanary = 'invalid-pem-secret-canary';
+    try {
+      loadWorkerConfig({
+        ...validWorkerEnv,
+        GITHUB_FEEDBACK_ENABLED: 'true',
+        GITHUB_APP_PRIVATE_KEY: secretCanary,
+      });
+      expect.fail('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      const message = (err as ConfigError).message;
+      expect(message).toContain('GITHUB_APP_ID');
+      expect(message).toContain('GITHUB_APP_PRIVATE_KEY');
+      expect(message).not.toContain(secretCanary);
+    }
+  });
 });
