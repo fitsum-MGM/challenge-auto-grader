@@ -36,6 +36,7 @@ export interface InstallationTokenProvider {
     installationId: number,
     options?: InstallationTokenOptions,
   ): Promise<InstallationTokenResult>;
+  invalidateInstallationToken(installationId: number, options?: InstallationTokenOptions): void;
   getRepositoryInstallationId(owner: string, repo: string): Promise<number>;
 }
 
@@ -304,6 +305,12 @@ export function createInstallationTokenProvider(
 
       inFlight.set(cacheKey, promise);
       return promise;
+    },
+
+    invalidateInstallationToken(installationId: number, options?: InstallationTokenOptions): void {
+      validateInputs(installationId, options);
+      const cacheKey = buildCacheKey(installationId, options);
+      cache.delete(cacheKey);
     },
 
     async getRepositoryInstallationId(owner: string, repo: string): Promise<number> {
