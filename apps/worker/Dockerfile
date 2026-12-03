@@ -13,6 +13,7 @@ COPY packages/queue/package.json ./packages/queue/
 COPY packages/runners/package.json ./packages/runners/
 COPY packages/sandbox/package.json ./packages/sandbox/
 COPY packages/scoring/package.json ./packages/scoring/
+COPY packages/feedback/package.json ./packages/feedback/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
@@ -61,6 +62,7 @@ COPY packages/queue/package.json ./packages/queue/
 COPY packages/runners/package.json ./packages/runners/
 COPY packages/sandbox/package.json ./packages/sandbox/
 COPY packages/scoring/package.json ./packages/scoring/
+COPY packages/feedback/package.json ./packages/feedback/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
