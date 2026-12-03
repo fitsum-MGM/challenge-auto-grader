@@ -150,6 +150,11 @@ SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
 - The `docker compose` `worker` service stays in `WORKER_HANDLER=demo` mode.
 - **Never mount `/var/run/docker.sock` into a container.** To run real challenge evaluations (`WORKER_HANDLER=runner`), run the worker process directly on a dedicated host that has Docker daemon access, with `SANDBOX_ROOT`, `GITHUB_APP_ID`, and `GITHUB_APP_PRIVATE_KEY` configured, and build `grader-node-crud-deps:1` first (`npm run challenge:build:node-crud`).
 
+### GitHub PR feedback sync
+
+- `GITHUB_FEEDBACK_ENABLED` defaults to `false` (off) so demo and local setups do not require GitHub App credentials.
+- Before setting `GITHUB_FEEDBACK_ENABLED=true`, ensure your GitHub App has **Commit statuses (Read & write)** and **Pull requests (Read & write)** permissions, and provide `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` (with optional `FEEDBACK_CONCURRENCY` in `1..8`, default `2`).
+
 ## Scores
 
 See [docs/scoring.md](docs/scoring.md) for the scoring model, category weights, scorability rules, and worked examples (and [docs/adr/012-scoring-model.md](docs/adr/012-scoring-model.md) for the design rationale).

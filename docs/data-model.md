@@ -86,9 +86,25 @@ erDiagram
     timestamptz created_at
   }
 
+  submission_statuses {
+    uuid submission_id PK,FK
+    text state
+    timestamptz posted_at
+  }
+
+  pr_comments {
+    uuid id PK
+    uuid challenge_id FK
+    integer pr_number
+    bigint comment_id
+    timestamptz updated_at
+  }
+
   challenges ||--o{ submissions : "has"
+  challenges ||--o{ pr_comments : "tracks"
   candidates ||--o{ submissions : "submits"
   submissions ||--o{ grading_runs : "evaluated_by"
+  submissions ||--o| submission_statuses : "records"
   grading_runs ||--o| results : "produces"
   results ||--o{ score_adjustments : "adjusted_by"
   users ||--o{ score_adjustments : "authors"
@@ -104,10 +120,13 @@ erDiagram
 | Unique constraints           | `challenges.repo`, `candidates.github_username`, `users.email`, `results.run_id` | Single-column `UNIQUE` indexes                                                                                                   |
 | Composite unique constraints | `submissions(challenge_id, candidate_id, commit_sha)`                            | Idempotent submission intake                                                                                                     |
 | Composite unique constraints | `similarity_flags(submission_a, submission_b)`                                   | One flag record per ordered pair                                                                                                 |
+| Composite unique constraints | `pr_comments(challenge_id, pr_number)`                                           | One feedback comment per PR per challenge                                                                                        |
 | `CHECK` constraints          | `results`                                                                        | `score_total BETWEEN 0 AND 100`, `tests_passed >= 0`, `tests_passed <= tests_total`                                              |
 | `CHECK` constraints          | `similarity_flags`                                                               | `similarity BETWEEN 0 AND 1`, `submission_a < submission_b` (canonical order)                                                    |
 | `CHECK` constraints          | `score_adjustments`                                                              | `delta BETWEEN -100 AND 100`, `delta <> 0`, `char_length(note) BETWEEN 1 AND 1000`                                               |
-| Foreign keys                 | All 9 foreign keys                                                               | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
+| `CHECK` constraints          | `submission_statuses`                                                            | `state IN ('pending', 'success', 'error')`                                                                                       |
+| `CHECK` constraints          | `pr_comments`                                                                    | `pr_number > 0`, `comment_id > 0`                                                                                                |
+| Foreign keys                 | All foreign keys                                                                 | `ON DELETE RESTRICT` (referenced history cannot be silently deleted); `audit_log.user_id` is nullable for unknown-account events |
 | Enum `submission_status`     | `submissions.status`, `grading_runs.status`                                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `error`                                                                 |
 | Enum `user_role`             | `users.role`                                                                     | `admin`, `reviewer`                                                                                                              |
 

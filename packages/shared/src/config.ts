@@ -90,50 +90,62 @@ const workerConfigBaseSchema = z.object({
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   NODE_CRUD_DEPS_IMAGE: z.string().min(1).default('grader-node-crud-deps:1'),
   NODE_CRUD_HARNESS_IMAGE: z.string().min(1).default('node:26-slim'),
+  GITHUB_FEEDBACK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  FEEDBACK_CONCURRENCY: z.coerce
+    .number()
+    .int('FEEDBACK_CONCURRENCY must be an integer')
+    .min(1, 'FEEDBACK_CONCURRENCY must be between 1 and 8')
+    .max(8, 'FEEDBACK_CONCURRENCY must be between 1 and 8')
+    .default(2),
 });
 
 const workerConfigSchema = workerConfigBaseSchema.superRefine((data, ctx) => {
-  if (data.WORKER_HANDLER !== 'runner') {
-    return;
+  if (data.WORKER_HANDLER === 'runner') {
+    if (
+      !data.SANDBOX_ROOT ||
+      data.SANDBOX_ROOT.includes('\0') ||
+      !isAbsolute(data.SANDBOX_ROOT) ||
+      data.SANDBOX_ROOT.split(/[\\/]/).includes('..')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SANDBOX_ROOT'],
+        message: 'SANDBOX_ROOT must be an absolute path when WORKER_HANDLER=runner',
+      });
+    }
   }
 
-  if (
-    !data.SANDBOX_ROOT ||
-    data.SANDBOX_ROOT.includes('\0') ||
-    !isAbsolute(data.SANDBOX_ROOT) ||
-    data.SANDBOX_ROOT.split(/[\\/]/).includes('..')
-  ) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['SANDBOX_ROOT'],
-      message: 'SANDBOX_ROOT must be an absolute path when WORKER_HANDLER=runner',
-    });
-  }
+  if (data.WORKER_HANDLER === 'runner' || data.GITHUB_FEEDBACK_ENABLED) {
+    if (!data.GITHUB_APP_ID || !/^[1-9]\d*$/.test(data.GITHUB_APP_ID)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GITHUB_APP_ID'],
+        message:
+          'GITHUB_APP_ID must be a positive integer when WORKER_HANDLER=runner or GITHUB_FEEDBACK_ENABLED=true',
+      });
+    }
 
-  if (!data.GITHUB_APP_ID || !/^[1-9]\d*$/.test(data.GITHUB_APP_ID)) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['GITHUB_APP_ID'],
-      message: 'GITHUB_APP_ID must be a positive integer when WORKER_HANDLER=runner',
-    });
-  }
-
-  if (!data.GITHUB_APP_PRIVATE_KEY || data.GITHUB_APP_PRIVATE_KEY.trim().length === 0) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['GITHUB_APP_PRIVATE_KEY'],
-      message: 'GITHUB_APP_PRIVATE_KEY must be set when WORKER_HANDLER=runner',
-    });
-  } else {
-    try {
-      const normalized = data.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n');
-      createPrivateKey(normalized);
-    } catch {
+    if (!data.GITHUB_APP_PRIVATE_KEY || data.GITHUB_APP_PRIVATE_KEY.trim().length === 0) {
       ctx.addIssue({
         code: 'custom',
         path: ['GITHUB_APP_PRIVATE_KEY'],
-        message: 'GITHUB_APP_PRIVATE_KEY must be a valid PEM private key',
+        message:
+          'GITHUB_APP_PRIVATE_KEY must be set when WORKER_HANDLER=runner or GITHUB_FEEDBACK_ENABLED=true',
       });
+    } else {
+      try {
+        const normalized = data.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n');
+        createPrivateKey(normalized);
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['GITHUB_APP_PRIVATE_KEY'],
+          message: 'GITHUB_APP_PRIVATE_KEY must be a valid PEM private key',
+        });
+      }
     }
   }
 });

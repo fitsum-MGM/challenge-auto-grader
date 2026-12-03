@@ -572,4 +572,66 @@ describe('processSubmission', () => {
 
     expect(entriesA.some((e) => e.level === 'warn')).toBe(true);
   });
+
+  it('invokes onStateChange after claim and after final transition with committed DB state', async () => {
+    const submission = await seedSubmission('queued');
+    const observedStatuses: string[] = [];
+
+    const outcome = await processSubmission(
+      {
+        db,
+        logger: createSilentLogger(),
+        handler: () => Promise.resolve({ outcome: 'completed' }),
+        onStateChange: async (id) => {
+          const row = await db.submission.findUniqueOrThrow({ where: { id } });
+          observedStatuses.push(row.status);
+        },
+      },
+      { submissionId: submission.id },
+    );
+
+    expect(outcome).toBe('processed');
+    expect(observedStatuses).toEqual(['running', 'completed']);
+  });
+
+  it('does not fail, delay beyond 2 seconds, or retry grading when onStateChange throws or hangs', async () => {
+    const sub1 = await seedSubmission('queued');
+    const { logger, entries } = createCapturingLogger();
+
+    const throwingOutcome = await processSubmission(
+      {
+        db,
+        logger,
+        handler: () => Promise.resolve({ outcome: 'completed' }),
+        onStateChange: () => Promise.reject(new Error('redis down')),
+      },
+      { submissionId: sub1.id },
+    );
+
+    expect(throwingOutcome).toBe('processed');
+    expect((await db.submission.findUniqueOrThrow({ where: { id: sub1.id } })).status).toBe(
+      'completed',
+    );
+    expect(entries.some((e) => e.level === 'warn')).toBe(true);
+
+    const sub2 = await seedSubmission('queued');
+    const startMs = Date.now();
+    const hangingOutcome = await processSubmission(
+      {
+        db,
+        logger: createSilentLogger(),
+        handler: () => Promise.resolve({ outcome: 'completed' }),
+        onStateChange: () => new Promise<void>(() => {}),
+      },
+      { submissionId: sub2.id },
+    );
+    const elapsedMs = Date.now() - startMs;
+
+    expect(hangingOutcome).toBe('processed');
+    // Two hook calls (claim + finalize) each capped at 2s => ~4s total, well below a 10s hang.
+    expect(elapsedMs).toBeLessThan(6000);
+    expect((await db.submission.findUniqueOrThrow({ where: { id: sub2.id } })).status).toBe(
+      'completed',
+    );
+  }, 10_000);
 });

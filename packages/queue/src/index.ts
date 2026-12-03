@@ -25,10 +25,32 @@ export {
   type WorkerLogger,
 } from './worker.js';
 
+export {
+  FEEDBACK_QUEUE_NAME,
+  SYNC_FEEDBACK_JOB_NAME,
+  FEEDBACK_JOB_ATTEMPTS,
+  FEEDBACK_JOB_BACKOFF_DELAY_MS,
+  FEEDBACK_JOB_COMPLETE_MAX_AGE_SECONDS,
+  FEEDBACK_JOB_COMPLETE_MAX_COUNT,
+  FEEDBACK_JOB_FAIL_MAX_AGE_SECONDS,
+  createFeedbackQueue,
+  type FeedbackEnqueuer,
+  type CreateFeedbackQueueOptions,
+  type FeedbackQueue,
+} from './feedback-queue.js';
+
+export {
+  createFeedbackWorker,
+  type CreateFeedbackWorkerOptions,
+  type FeedbackWorker,
+} from './feedback-worker.js';
+
 // Test-only exports — see test-support.ts for safety guards.
 export {
   InvalidTestRedisUrlError,
   assertTestRedisUrl,
   createTestSubmissionQueue,
+  createTestFeedbackQueue,
   type TestSubmissionQueue,
+  type TestFeedbackQueue,
 } from './test-support.js';

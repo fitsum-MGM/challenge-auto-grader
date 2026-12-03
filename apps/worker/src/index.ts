@@ -3,12 +3,24 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { createDbClient } from '@grader/db';
-import { createInstallationTokenProvider, loadGithubAppConfig } from '@grader/github';
-import { createSubmissionQueue, createSubmissionWorker } from '@grader/queue';
+import {
+  createGithubWriteClient,
+  createInstallationTokenProvider,
+  loadGithubAppConfig,
+} from '@grader/github';
+import {
+  createFeedbackQueue,
+  createFeedbackWorker,
+  createSubmissionQueue,
+  createSubmissionWorker,
+  type FeedbackQueue,
+  type FeedbackWorker,
+} from '@grader/queue';
 import { createNodeCrudRunner, createRunnerRegistry } from '@grader/runners';
 import { buildDockerEnv, createSandboxRunner } from '@grader/sandbox';
 import { ConfigError, createLogger, loadWorkerConfig } from '@grader/shared';
 import { createDemoHandler } from './demo-handler.js';
+import { syncFeedback } from './feedback-sync.js';
 import type { SubmissionHandler } from './handler.js';
 import { processSubmission } from './process-submission.js';
 import { startReconcilerLoop } from './reconciler.js';
@@ -110,6 +122,38 @@ async function start(): Promise<void> {
     process.exit(1);
   }
 
+  let feedbackQueue: FeedbackQueue | undefined;
+  let feedbackWorker: FeedbackWorker | undefined;
+
+  if (config.GITHUB_FEEDBACK_ENABLED) {
+    const ghAppConfig = loadGithubAppConfig(process.env);
+    if (!ghAppConfig) {
+      throw new Error('Invalid GitHub App configuration');
+    }
+    const githubWriteClient = createGithubWriteClient({
+      appId: ghAppConfig.appId,
+      privateKey: ghAppConfig.privateKey,
+      logger,
+    });
+    feedbackQueue = createFeedbackQueue({ redisUrl: config.REDIS_URL });
+    feedbackWorker = createFeedbackWorker({
+      redisUrl: config.REDIS_URL,
+      concurrency: config.FEEDBACK_CONCURRENCY,
+      logger,
+      processor: async (data) => {
+        const submissionId =
+          typeof data === 'object' && data !== null && !Array.isArray(data)
+            ? (data as { submissionId?: unknown }).submissionId
+            : undefined;
+        await syncFeedback({ db, github: githubWriteClient, logger }, submissionId);
+      },
+    });
+  }
+
+  const onStateChange = feedbackQueue
+    ? (submissionId: string) => feedbackQueue.enqueue(submissionId)
+    : undefined;
+
   const worker = createSubmissionWorker({
     redisUrl: config.REDIS_URL,
     concurrency: config.WORKER_CONCURRENCY,
@@ -123,6 +167,7 @@ async function start(): Promise<void> {
           attemptsMade: meta.attemptsMade,
           maxAttempts: meta.maxAttempts,
           jobTimeoutMs: config.JOB_TIMEOUT_SECONDS * 1000,
+          ...(onStateChange !== undefined ? { onStateChange } : {}),
         },
         data,
       );
@@ -147,8 +192,12 @@ async function start(): Promise<void> {
       jobTimeoutSeconds: config.JOB_TIMEOUT_SECONDS,
       reconcileIntervalSeconds: config.RECONCILE_INTERVAL_SECONDS,
       reconcileAfterSeconds: config.RECONCILE_AFTER_SECONDS,
+      feedbackEnabled: config.GITHUB_FEEDBACK_ENABLED,
+      feedbackConcurrency: config.FEEDBACK_CONCURRENCY,
     },
-    'Worker started',
+    config.GITHUB_FEEDBACK_ENABLED
+      ? 'Worker started (feedback sync enabled)'
+      : 'Worker started (feedback sync disabled)',
   );
 
   let shuttingDown = false;
@@ -168,9 +217,10 @@ async function start(): Promise<void> {
     }, SHUTDOWN_TIMEOUT_MS);
     forceExitTimer.unref();
 
-    void worker
-      .close()
-      .then(() => queue.close())
+    void Promise.all([worker.close(), feedbackWorker ? feedbackWorker.close() : Promise.resolve()])
+      .then(() =>
+        Promise.all([queue.close(), feedbackQueue ? feedbackQueue.close() : Promise.resolve()]),
+      )
       .then(() => db.$disconnect())
       .then(() => {
         clearTimeout(forceExitTimer);
