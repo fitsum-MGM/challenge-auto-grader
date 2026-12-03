@@ -9,6 +9,7 @@ import { TransientHandlerError, type HandlerResult, type SubmissionHandler } fro
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_JOB_TIMEOUT_MS = 300_000;
+const STATE_CHANGE_HOOK_TIMEOUT_MS = 2000;
 
 export interface ProcessSubmissionLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
@@ -24,6 +25,7 @@ export interface ProcessSubmissionDeps {
   attemptsMade?: number;
   maxAttempts?: number;
   jobTimeoutMs?: number;
+  onStateChange?: (submissionId: string) => Promise<void>;
 }
 
 export type ProcessOutcome = 'processed' | 'skipped';
@@ -221,6 +223,40 @@ async function finalizeRunAndSubmission(
   return 'finalized';
 }
 
+async function notifyStateChange(deps: ProcessSubmissionDeps, submissionId: string): Promise<void> {
+  if (deps.onStateChange === undefined) {
+    return;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hookPromise = Promise.resolve()
+    .then(() => deps.onStateChange!(submissionId))
+    .catch((err: unknown) => {
+      deps.logger.warn(
+        {
+          submissionId,
+          errorType: err instanceof Error ? err.name : 'Error',
+        },
+        'State change hook failed',
+      );
+    });
+
+  const timeoutPromise = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      deps.logger.warn({ submissionId }, 'State change hook timed out');
+      resolve();
+    }, STATE_CHANGE_HOOK_TIMEOUT_MS);
+  });
+
+  try {
+    await Promise.race([hookPromise, timeoutPromise]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 /**
  * Claim a queued submission (recovering stalled runs if needed), record a grading run,
  * invoke the handler with a deadline, and persist the outcome or schedule retry.
@@ -284,6 +320,8 @@ export async function processSubmission(
     },
   });
 
+  await notifyStateChange(deps, submissionId);
+
   const timeoutMs = deps.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS;
   const execution = await runHandlerWithTimeout(deps.handler, submissionId, run.id, timeoutMs);
 
@@ -295,6 +333,9 @@ export async function processSubmission(
     const finalized = await finalizeRunAndSubmission(deps, submissionRepo, submissionId, run.id, {
       outcome: 'timed_out',
     });
+    if (finalized === 'finalized') {
+      await notifyStateChange(deps, submissionId);
+    }
     return finalized === 'skipped' ? 'skipped' : 'processed';
   }
 
@@ -332,6 +373,9 @@ export async function processSubmission(
       outcome: 'error',
       failureReason: errorClassName,
     });
+    if (finalized === 'finalized') {
+      await notifyStateChange(deps, submissionId);
+    }
     return finalized === 'skipped' ? 'skipped' : 'processed';
   }
 
@@ -345,6 +389,8 @@ export async function processSubmission(
   if (finalized === 'skipped') {
     return 'skipped';
   }
+
+  await notifyStateChange(deps, submissionId);
 
   deps.logger.info(
     { submissionId, runId: run.id, outcome: execution.result.outcome, attempt },
