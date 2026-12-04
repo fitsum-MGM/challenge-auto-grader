@@ -7,11 +7,13 @@ import type {
   RunnerServerStatus,
 } from '@grader/runners';
 import type { ScoreResult } from '@grader/scoring';
+import type { SubmissionFingerprintProfile } from '@grader/shared';
 
 export type SubmissionOutcome = 'completed' | 'failed' | 'timed_out' | 'error';
 
 export interface HandlerScoredData {
   result: ScoreResult;
+  fingerprints?: SubmissionFingerprintProfile;
   quality: {
     lint?: QualityLintResult;
     complexity?: QualityComplexityResult;

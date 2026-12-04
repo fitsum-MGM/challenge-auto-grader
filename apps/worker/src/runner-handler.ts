@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { type PrismaClient } from '@grader/db';
 import { GitHubAuthError, type InstallationTokenProvider } from '@grader/github';
 import {
@@ -25,6 +25,8 @@ import {
   scoreRun,
   type ScoringConfig,
 } from '@grader/scoring';
+import type { SubmissionFingerprintProfile } from '@grader/shared';
+import { generateFingerprints, isSupportedSourcePath, type SourceFile } from '@grader/similarity';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,6 +34,67 @@ const COMMIT_SHA_REGEX = /^[0-9a-f]{40}$/;
 const REPO_FULL_NAME_REGEX = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const ERROR_CODE_REGEX = /^[a-z0-9_]{1,40}$/;
 const FLAKY_CODES = new Set(['timeout', 'connection_error', 'no_server', 'budget_exceeded']);
+const MAX_SIMILARITY_FILES = 500;
+const MAX_SIMILARITY_FILE_BYTES = 512 * 1024;
+const SKIPPED_WORKSPACE_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  'coverage',
+  '.git',
+  '.next',
+]);
+
+function collectWorkspaceSourceFiles(workspaceDir: string): SourceFile[] {
+  const files: SourceFile[] = [];
+
+  function walk(currentDir: string): void {
+    if (files.length >= MAX_SIMILARITY_FILES) {
+      return;
+    }
+
+    const entries = readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (files.length >= MAX_SIMILARITY_FILES) {
+        break;
+      }
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+
+      const fullPath = join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIPPED_WORKSPACE_DIRS.has(entry.name)) {
+          continue;
+        }
+        walk(fullPath);
+        continue;
+      }
+
+      if (!entry.isFile()) {
+        continue;
+      }
+
+      const relPath = relative(workspaceDir, fullPath).split(sep).join('/');
+      if (!isSupportedSourcePath(relPath)) {
+        continue;
+      }
+
+      const stats = lstatSync(fullPath);
+      if (stats.size > MAX_SIMILARITY_FILE_BYTES) {
+        continue;
+      }
+
+      files.push({
+        path: relPath,
+        content: readFileSync(fullPath, 'utf8'),
+      });
+    }
+  }
+
+  walk(workspaceDir);
+  return files;
+}
 
 export interface RunnerHandlerLogger {
   info(obj: Record<string, unknown>, msg?: string): void;
@@ -383,6 +446,22 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         ),
       );
 
+      let fingerprints: SubmissionFingerprintProfile | undefined;
+      try {
+        const sourceFiles = collectWorkspaceSourceFiles(extracted.workspaceDir);
+        fingerprints = generateFingerprints(sourceFiles);
+      } catch (err: unknown) {
+        deps.logger.error(
+          {
+            submissionId,
+            runId,
+            runner: runner.id,
+            errorType: err instanceof Error ? err.name : 'Error',
+          },
+          'Similarity fingerprint generation failed; continuing without fingerprints',
+        );
+      }
+
       deps.logger.info(
         {
           submissionId,
@@ -402,6 +481,7 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         outcome: 'completed',
         scored: {
           result: scoreResult,
+          ...(fingerprints !== undefined ? { fingerprints } : {}),
           quality:
             qualityResult !== undefined
               ? {
