@@ -1,37 +1,37 @@
 import { z } from 'zod';
 import { HarnessReportSchema, type HarnessReport } from './report.js';
 
-export interface QualityLintResult {
+export type QualityLintResult = {
   errorCount: number;
   warningCount: number;
   findings: string[];
-}
+};
 
-export interface QualityComplexityResult {
+export type QualityComplexityResult = {
   maxComplexity: number;
   averageComplexity: number;
   highComplexityFiles: string[];
-}
+};
 
-export interface QualityHygieneResult {
+export type QualityHygieneResult = {
   hasNodeModules: boolean;
   hasEnvFile: boolean;
   potentialSecretsCount: number;
   findings: string[];
-}
+};
 
-export interface QualityDocumentationResult {
+export type QualityDocumentationResult = {
   hasReadme: boolean;
   hasSetupInstructions: boolean;
   findings: string[];
-}
+};
 
-export interface QualityResult {
+export type QualityResult = {
   lint: QualityLintResult;
   complexity: QualityComplexityResult;
   hygiene: QualityHygieneResult;
   documentation: QualityDocumentationResult;
-}
+};
 
 export const FINDING_CODES = [
   'extra_dependency',
