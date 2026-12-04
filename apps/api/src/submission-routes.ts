@@ -6,6 +6,7 @@ import {
   SubmissionCompareQuerySchema,
   SubmissionListQuerySchema,
   type CategorySubScoreDto,
+  type ChallengeListResponse,
   type ComparisonSideDto,
   type CreateSubmissionAdjustmentResponse,
   type GradingRunSummaryDto,
@@ -122,6 +123,40 @@ function escapeIlikePattern(value: string): string {
  */
 export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): void {
   const { app, db, logger, requireAuth, requireRole, submissionQueue } = deps;
+
+  app.get('/challenges', requireAuth, requireRole('admin', 'reviewer'), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+
+    const actor = req.user;
+    if (!actor) {
+      res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'unauthorized' });
+      return;
+    }
+
+    try {
+      const challenges = await db.challenge.findMany({
+        orderBy: [{ createdAt: 'desc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          repo: true,
+          runnerType: true,
+        },
+      });
+      const response: ChallengeListResponse = { items: challenges };
+      res.status(200).json(response);
+    } catch (err: unknown) {
+      logger.error(
+        {
+          outcome: 'error',
+          userId: actor.id,
+          errorType: err instanceof Error ? err.name : 'Error',
+        },
+        'Failed to list challenges',
+      );
+      res.status(500).json({ error: 'internal_error' });
+    }
+  });
 
   app.get('/submissions', requireAuth, requireRole('admin', 'reviewer'), async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -242,7 +277,12 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
               finishedAt: true,
               failureReason: true,
               result: {
-                select: { scoreTotal: true },
+                select: {
+                  scoreTotal: true,
+                  scoreAdjustments: {
+                    select: { delta: true },
+                  },
+                },
               },
             },
           },
@@ -263,6 +303,11 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
           continue;
         }
         const latest = sub.gradingRuns[0] ?? null;
+        const automatedScore = latest?.result ? Number(latest.result.scoreTotal) : null;
+        const deltas =
+          latest?.result?.scoreAdjustments.map((adj) => Number(adj.delta)) ?? [];
+        const computedEffective =
+          automatedScore !== null ? effectiveScore(automatedScore, deltas) : null;
         items.push({
           id: sub.id,
           challengeId: sub.challengeId,
@@ -283,7 +328,8 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
                 failureReason: latest.failureReason,
               }
             : null,
-          scoreTotal: latest?.result ? Number(latest.result.scoreTotal) : null,
+          scoreTotal: automatedScore,
+          effectiveScore: computedEffective,
           similarityFlagCount: sub._count.similarityFlagsA + sub._count.similarityFlagsB,
         });
       }

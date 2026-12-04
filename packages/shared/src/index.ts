@@ -28,6 +28,7 @@ export {
   SubmissionListQuerySchema,
   type CandidateSummaryDto,
   type CategorySubScoreDto,
+  type ChallengeListResponse,
   type ChallengeSummaryDto,
   type ComparisonSideDto,
   type ComparisonSimilarityFlagDto,

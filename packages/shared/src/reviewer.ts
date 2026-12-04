@@ -45,6 +45,10 @@ export interface ChallengeSummaryDto {
   runnerType?: string;
 }
 
+export interface ChallengeListResponse {
+  items: ChallengeSummaryDto[];
+}
+
 export interface CandidateSummaryDto {
   id: string;
   githubUsername: string;
@@ -72,6 +76,7 @@ export interface SubmissionSummaryDto {
   candidate: CandidateSummaryDto;
   latestRun: GradingRunSummaryDto | null;
   scoreTotal: number | null;
+  effectiveScore?: number | null;
   similarityFlagCount: number;
 }
 

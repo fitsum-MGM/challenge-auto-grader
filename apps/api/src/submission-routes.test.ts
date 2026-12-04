@@ -173,6 +173,7 @@ describe('Reviewer submissions REST API', () => {
       const id = randomUUID();
 
       const responses = await Promise.all([
+        request(app).get('/challenges'),
         request(app).get('/submissions'),
         request(app).get(`/submissions/compare?a=${id}&b=${randomUUID()}`),
         request(app).get(`/submissions/${id}`),
@@ -201,6 +202,44 @@ describe('Reviewer submissions REST API', () => {
         .get('/submissions')
         .set('Authorization', `Bearer ${admin.token}`);
       expect(res2.status).toBe(200);
+    });
+  });
+
+  describe('GET /challenges', () => {
+    it('returns challenges ordered newest first for authenticated reviewers', async () => {
+      const app = buildApp();
+      const { token } = await seedUserAndToken('reviewer');
+
+      const c1 = await db.challenge.create({
+        data: {
+          name: 'Alpha Challenge',
+          repo: `org/alpha-${randomUUID().slice(0, 6)}`,
+          runnerType: 'node-crud',
+          config: {},
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+        },
+      });
+      const c2 = await db.challenge.create({
+        data: {
+          name: 'Beta Challenge',
+          repo: `org/beta-${randomUUID().slice(0, 6)}`,
+          runnerType: 'node-crud',
+          config: {},
+          createdAt: new Date('2026-01-02T00:00:00Z'),
+        },
+      });
+
+      const res = await request(app)
+        .get('/challenges')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        items: [
+          { id: c2.id, name: 'Beta Challenge', repo: c2.repo, runnerType: 'node-crud' },
+          { id: c1.id, name: 'Alpha Challenge', repo: c1.repo, runnerType: 'node-crud' },
+        ],
+      });
     });
   });
 
