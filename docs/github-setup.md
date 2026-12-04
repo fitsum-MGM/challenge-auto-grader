@@ -91,21 +91,45 @@ Copy the temporary HTTPS URL printed by `cloudflared` (referred to below as `htt
 
 In GitHub (**Settings → Developer settings → GitHub Apps → New GitHub App**), configure the following fields:
 
-| Field                                   | Value                                                         |
-| --------------------------------------- | ------------------------------------------------------------- |
-| GitHub App name                         | `<your-app-name>` (e.g. `challenge-auto-grader-dev-<handle>`) |
-| Homepage URL                            | `https://<tunnel-host>`                                       |
-| Webhook → Active                        | Checked                                                       |
-| Webhook URL                             | `https://<tunnel-host>/webhooks/github`                       |
-| Webhook secret                          | The `GITHUB_WEBHOOK_SECRET` value from your `.env`            |
-| Repository permissions → Pull requests  | **Read-only**                                                 |
-| Repository permissions → Contents       | **Read-only**                                                 |
-| Subscribe to events                     | **Pull request**                                              |
-| Where can this GitHub App be installed? | **Only on this account**                                      |
+| Field                                    | Value                                                         |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| GitHub App name                          | `<your-app-name>` (e.g. `challenge-auto-grader-dev-<handle>`) |
+| Homepage URL                             | `https://<tunnel-host>`                                       |
+| Webhook → Active                         | Checked                                                       |
+| Webhook URL                              | `https://<tunnel-host>/webhooks/github`                       |
+| Webhook secret                           | The `GITHUB_WEBHOOK_SECRET` value from your `.env`            |
+| Repository permissions → Commit statuses | **Read and write**                                            |
+| Repository permissions → Pull requests   | **Read and write**                                            |
+| Repository permissions → Contents        | **Read-only**                                                 |
+| Subscribe to events                      | **Pull request**                                              |
+| Where can this GitHub App be installed?  | **Only on this account**                                      |
 
-- **No private key yet:** Do not generate a GitHub App private key yet; the API does not call the GitHub REST API and private keys are not used until Phase 5 (worker).
-- **Least privilege:** Only `Pull requests: Read-only` and `Contents: Read-only` are needed now; write permissions (for posting check runs or PR comments) are added in Phase 9.
+- **Private key:** Only needed when running the worker with repository access or PR feedback (`GITHUB_FEEDBACK_ENABLED=true`). Keep any `.pem` files out of Git (`.gitignore` ignores `*.pem`).
+- **Least privilege:** `Commit statuses: Read and write` and `Pull requests: Read and write` are used for posting `grader/auto-review` commit statuses and the single PR feedback comment (see [docs/feedback.md](./feedback.md)). If you never enable feedback, `Pull requests: Read-only` is sufficient.
 - **Installation:** After creating the app, install it on **Only select repositories** and choose only your throwaway `<owner>/<repo>` repository.
+- **Accepting updated permissions on an existing installation:** When you add `Commit statuses (Read and write)` or `Pull requests (Read and write)` to an existing GitHub App, GitHub does not grant them automatically. Open **Settings → Applications → Configure** for the installation (or follow the review prompt on the App's installation page) and click **Review request → Accept new permissions**.
+
+### Enabling PR Feedback
+
+1. Set the App credentials and feedback flag in `.env` (keep `GITHUB_FEEDBACK_ENABLED=false` if you only want webhook intake):
+
+   ```bash
+   GITHUB_APP_ID=<your-app-id>
+   GITHUB_APP_PRIVATE_KEY="<pem-private-key-with-escaped-newlines>"
+   GITHUB_FEEDBACK_ENABLED=true
+   # Optional (1..8, default 2):
+   FEEDBACK_CONCURRENCY=2
+   ```
+
+2. Restart the worker so it loads the updated environment.
+
+### Real-Test Checklist (PR Feedback)
+
+1. Open a pull request in `<owner>/<repo>` while `GITHUB_FEEDBACK_ENABLED=true`.
+2. Confirm the `grader/auto-review` commit status appears as `pending` (`Automated review in progress`) while grading runs and transitions to `success` (`Automated review completed`) when done.
+3. Confirm **one** PR comment starting with `<!-- grader-feedback:v1 -->` is created.
+4. Push a second commit to the same pull request and confirm the **same** PR comment is edited in place (not duplicated), while the new commit receives its own `grader/auto-review` status.
+5. Delete the PR comment manually on GitHub, push another commit, and confirm the worker recreates a single new comment and updates `pr_comments`.
 
 ## 7. End-to-End Check
 
@@ -130,15 +154,17 @@ In GitHub (**Settings → Developer settings → GitHub Apps → New GitHub App*
 
 ## 8. Troubleshooting
 
-| Symptom / Status             | Likely Cause                                                                                                                                  | Resolution                                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `401 invalid_signature`      | `GITHUB_WEBHOOK_SECRET` in `.env` does not match the GitHub App webhook secret, or an intermediary relay modified/re-serialized the JSON body | Verify the secret matches without trailing whitespace and connect directly via `cloudflared`         |
-| `202 {"status":"ignored"}`   | Repository `full_name` is not registered in `challenges`, author is a bot, or `action` is not `opened`/`synchronize`/`reopened`               | Check `SELECT repo FROM challenges;` and confirm the PR action and author                            |
-| `400 invalid_payload`        | Malformed JSON or a validated field (`number`, `head.sha`, `user.login`, `repository.full_name`) failed schema checks                         | Inspect the delivery payload format in GitHub Recent Deliveries                                      |
-| `413`                        | Request body exceeds the `1mb` webhook limit                                                                                                  | Ensure the webhook payload is under 1 MB                                                             |
-| `415 unsupported_media_type` | `Content-Type` header is not `application/json`                                                                                               | Set GitHub App webhook content type to `application/json`                                            |
-| `500 internal_error`         | PostgreSQL is unreachable or a database query failed                                                                                          | Check `docker compose ps` and `docker compose logs postgres api`, then click **Redeliver** in GitHub |
-| Delivery timeout             | `cloudflared` tunnel is not running, URL changed, or local API container is stopped                                                           | Restart `cloudflared` and update the GitHub App Webhook URL if the quick-tunnel hostname changed     |
+| Symptom / Status                       | Likely Cause                                                                                                                                  | Resolution                                                                                                                                                     |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401 invalid_signature`                | `GITHUB_WEBHOOK_SECRET` in `.env` does not match the GitHub App webhook secret, or an intermediary relay modified/re-serialized the JSON body | Verify the secret matches without trailing whitespace and connect directly via `cloudflared`                                                                   |
+| `202 {"status":"ignored"}`             | Repository `full_name` is not registered in `challenges`, author is a bot, or `action` is not `opened`/`synchronize`/`reopened`               | Check `SELECT repo FROM challenges;` and confirm the PR action and author                                                                                      |
+| `400 invalid_payload`                  | Malformed JSON or a validated field (`number`, `head.sha`, `user.login`, `repository.full_name`) failed schema checks                         | Inspect the delivery payload format in GitHub Recent Deliveries                                                                                                |
+| `413`                                  | Request body exceeds the `1mb` webhook limit                                                                                                  | Ensure the webhook payload is under 1 MB                                                                                                                       |
+| `415 unsupported_media_type`           | `Content-Type` header is not `application/json`                                                                                               | Set GitHub App webhook content type to `application/json`                                                                                                      |
+| `500 internal_error`                   | PostgreSQL is unreachable or a database query failed                                                                                          | Check `docker compose ps` and `docker compose logs postgres api`, then click **Redeliver** in GitHub                                                           |
+| Delivery timeout                       | `cloudflared` tunnel is not running, URL changed, or local API container is stopped                                                           | Restart `cloudflared` and update the GitHub App Webhook URL if the quick-tunnel hostname changed                                                               |
+| `permission_denied` (feedback skipped) | GitHub App lacks `Commit statuses (Read & write)` or `Pull requests (Read & write)`, or new permissions were not accepted on the installation | Update the App permissions, accept the update under **Settings → Applications → Configure**, and note that skipped submissions are not automatically re-posted |
+| `rate_limited` (feedback delayed)      | GitHub API rate limit reached for the installation token                                                                                      | The worker automatically delays and retries after the `Retry-After` window; lower `FEEDBACK_CONCURRENCY` if needed                                             |
 
 ## 9. Security Notes
 
