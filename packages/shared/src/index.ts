@@ -50,6 +50,14 @@ export {
   type SubmissionStatusDto,
   type SubmissionSummaryDto,
 } from './reviewer.js';
+export type {
+  Fingerprint,
+  OverlappingFilePair,
+  SimilarityComparisonResult,
+  SimilarityDetails,
+  SimilarityMatchSample,
+  SubmissionFingerprintProfile,
+} from './similarity.js';
 
 import pino from 'pino';
 
