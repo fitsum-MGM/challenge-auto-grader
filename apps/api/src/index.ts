@@ -45,6 +45,7 @@ const app = createApp({
     },
   },
   queueStats: submissionQueue,
+  submissionQueue,
 });
 
 const server = app.listen(config.PORT, () => {
