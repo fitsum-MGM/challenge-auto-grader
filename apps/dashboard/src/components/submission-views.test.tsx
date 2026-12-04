@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { SubmissionComparisonResponse, SubmissionDetailResponse } from '@grader/shared';
+import type {
+  SimilarityFlagListItemDto,
+  SubmissionComparisonResponse,
+  SubmissionDetailResponse,
+} from '@grader/shared';
+import { SimilarityFlagsBrowser } from './similarity-flags-browser';
 import { SubmissionCompareView } from './submission-compare-view';
 import { SubmissionDetailView } from './submission-detail-view';
 
@@ -274,7 +279,14 @@ describe('SubmissionCompareView', () => {
         submissionAId: '11111111-1111-1111-1111-111111111111',
         submissionBId: '11111111-1111-1111-1111-111111111112',
         similarity: 0.912,
-        details: { matchedTokens: 240 },
+        details: {
+          k: 5,
+          windowSize: 4,
+          matchedFingerprints: 24,
+          overlappingFilePairs: [
+            { fileA: 'src/orders.ts', fileB: 'src/invoice.ts', matchedFingerprints: 24 },
+          ],
+        },
         reviewed: false,
       },
     };
@@ -290,8 +302,62 @@ describe('SubmissionCompareView', () => {
     expect(html).toContain('79.5');
     expect(html).toContain('60.0');
     expect(html).toContain('Similarity Flag Detected (91.2% similarity)');
+    expect(html).toContain('Matched Fingerprints:');
+    expect(html).toContain('src/orders.ts');
+    expect(html).toContain('src/invoice.ts');
     expect(html).toContain('committed_node_modules (-15)');
     expect(html).toContain('Lint Errors');
     expect(html).toContain('Max Complexity');
+  });
+});
+
+describe('SimilarityFlagsBrowser', () => {
+  it('renders fairness disclaimer, flag cards, overlapping files, compare link, and Mark as Reviewed button', () => {
+    const items: SimilarityFlagListItemDto[] = [
+      {
+        id: '99999999-9999-9999-9999-999999999999',
+        challengeId: '22222222-2222-2222-2222-222222222222',
+        challengeName: 'Node CRUD Challenge',
+        submissionAId: '11111111-1111-1111-1111-111111111111',
+        submissionBId: '11111111-1111-1111-1111-111111111112',
+        candidateA: { id: 'a', githubUsername: 'alice-dev', prNumber: 14 },
+        candidateB: { id: 'b', githubUsername: 'bob-dev', prNumber: 19 },
+        similarity: 0.895,
+        details: {
+          k: 5,
+          windowSize: 4,
+          matchedFingerprints: 19,
+          overlappingFilePairs: [
+            { fileA: 'src/orders.ts', fileB: 'src/invoice.ts', matchedFingerprints: 19 },
+          ],
+        },
+        reviewed: false,
+      },
+    ];
+
+    const html = renderToStaticMarkup(
+      <SimilarityFlagsBrowser
+        challenges={[
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            name: 'Node CRUD Challenge',
+            repo: 'org/node-crud',
+          },
+        ]}
+        items={items}
+        initialChallengeId=""
+        initialReviewed="false"
+      />,
+    );
+
+    expect(html).toContain(
+      'Similarity flags highlight structural overlap for human review and are never proof of plagiarism.',
+    );
+    expect(html).toContain('alice-dev (PR #14)');
+    expect(html).toContain('bob-dev (PR #19)');
+    expect(html).toContain('89.5% Similarity');
+    expect(html).toContain('src/orders.ts');
+    expect(html).toContain('Compare Side-by-Side');
+    expect(html).toContain('Mark as Reviewed');
   });
 });
