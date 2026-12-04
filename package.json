@@ -9,9 +9,9 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback && npm run build --workspace=packages/db && npm run build --workspace=apps/api --workspace=apps/worker --workspace=apps/dashboard",
+    "build": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback --workspace=packages/similarity && npm run build --workspace=packages/db && npm run build --workspace=apps/api --workspace=apps/worker --workspace=apps/dashboard",
     "typecheck": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback && npm run build --workspace=packages/db && npm run typecheck --workspaces --if-present",
-    "lint": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback && npm run build --workspace=packages/db && NODE_OPTIONS=--max-old-space-size=4096 eslint .",
+    "lint": "npm run db:generate --workspace=packages/db && npm run build --workspace=packages/shared --workspace=packages/auth --workspace=packages/github --workspace=packages/queue --workspace=packages/sandbox --workspace=packages/runners --workspace=packages/scoring --workspace=packages/feedback --workspace=packages/similarity && npm run build --workspace=packages/db && NODE_OPTIONS=--max-old-space-size=4096 eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
