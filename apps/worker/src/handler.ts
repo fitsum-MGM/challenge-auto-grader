@@ -1,4 +1,11 @@
-import type { Finding, RunnerServerStatus } from '@grader/runners';
+import type {
+  Finding,
+  QualityComplexityResult,
+  QualityDocumentationResult,
+  QualityHygieneResult,
+  QualityLintResult,
+  RunnerServerStatus,
+} from '@grader/runners';
 import type { ScoreResult } from '@grader/scoring';
 
 export type SubmissionOutcome = 'completed' | 'failed' | 'timed_out' | 'error';
@@ -6,6 +13,10 @@ export type SubmissionOutcome = 'completed' | 'failed' | 'timed_out' | 'error';
 export interface HandlerScoredData {
   result: ScoreResult;
   quality: {
+    lint?: QualityLintResult;
+    complexity?: QualityComplexityResult;
+    hygiene?: QualityHygieneResult;
+    documentation?: QualityDocumentationResult;
     findings: Finding[];
     server: RunnerServerStatus | null;
     attempts: number;

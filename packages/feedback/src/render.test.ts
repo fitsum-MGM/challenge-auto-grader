@@ -396,4 +396,64 @@ describe('renderFeedback', () => {
       );
     });
   });
+
+  describe('quality, hygiene, and documentation summaries', () => {
+    it('renders privacy-safe quality and documentation summaries without leaking candidate text or HTML', () => {
+      const score = makeScore({ total: 82 });
+      score.partial = false;
+      score.unmeasured = [];
+      score.categories.quality = {
+        status: 'measured',
+        weight: 20,
+        effectiveWeight: 20,
+        score: 70,
+        contribution: 14,
+        notes: [],
+        details: {
+          errorCount: 2,
+          warningCount: 1,
+          maxComplexity: 14,
+          averageComplexity: 14,
+          highComplexityFiles: ['src/evil_<script>.js'],
+          findings: ['2 lint error(s)', '1 high-complexity file(s)'],
+        },
+      };
+      score.categories.hygiene.details = {
+        penaltiesApplied: [],
+        findings: [
+          'Committed .env file detected (-30 pts)',
+          '1 potential secret(s) detected (-40 pts)',
+        ],
+      };
+      score.categories.documentation = {
+        status: 'measured',
+        weight: 5,
+        effectiveWeight: 5,
+        score: 0,
+        contribution: 0,
+        notes: [],
+        details: {
+          hasReadme: false,
+          hasSetupInstructions: false,
+          findings: ['Missing README.md at repository root'],
+        },
+      };
+
+      const result = renderFeedback({ phase: 'completed', score }, { mode: 'summary' });
+      const comment = result.comment ?? '';
+
+      expect(comment).toContain('| Code quality: issues detected |');
+      expect(comment).toContain('| Documentation: missing README |');
+      expect(comment).toContain('Static analysis detected lint errors in the submission.');
+      expect(comment).toContain(
+        'One or more source files exceed the cyclomatic complexity threshold.',
+      );
+      expect(comment).toContain('Committed environment files were detected in the repository.');
+      expect(comment).toContain('Potential hardcoded secrets were detected in the repository.');
+      expect(comment).toContain('No README file was found at the repository root.');
+      expect(comment).not.toContain('evil_');
+      expect(comment).not.toContain('<script>');
+      expect(comment).not.toContain('82');
+    });
+  });
 });

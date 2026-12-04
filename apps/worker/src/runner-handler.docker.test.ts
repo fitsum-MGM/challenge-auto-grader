@@ -256,9 +256,10 @@ describe.runIf(process.env.SANDBOX_TESTS === '1')('runner-handler Docker integra
     expect(breakdown.categories.functional.score).toBe(100);
     expect(breakdown.categories.checklist.score).toBe(100);
     expect(breakdown.categories.hygiene.score).toBe(100);
-    expect(breakdown.total).toBe(100);
-    expect(breakdown.partial).toBe(true);
-    expect(breakdown.unmeasured).toEqual(['quality', 'documentation']);
+    expect(breakdown.categories.quality.status).toBe('measured');
+    expect(breakdown.categories.documentation.status).toBe('measured');
+    expect(breakdown.partial).toBe(false);
+    expect(breakdown.unmeasured).toEqual([]);
   }, 30_000);
 
   it('scores mutant no-validation lower and matches scoreRun on stored report', async () => {
@@ -273,12 +274,16 @@ describe.runIf(process.env.SANDBOX_TESTS === '1')('runner-handler Docker integra
     const run = await db.gradingRun.findFirstOrThrow({ where: { submissionId: sub.id } });
     const parsed = parseStoredRunnerOutput(run.runnerOutput);
     const selected = parsed.attempts[parsed.selectedAttempt];
+    const result = await db.result.findUniqueOrThrow({ where: { runId: run.id } });
     const expected = scoreRun(
-      { report: selected.report, findings: selected.findings },
+      {
+        report: selected.report,
+        findings: selected.findings,
+        quality: result.quality as unknown as Parameters<typeof scoreRun>[0]['quality'],
+      },
       DEFAULT_SCORING_CONFIG,
     );
 
-    const result = await db.result.findUniqueOrThrow({ where: { runId: run.id } });
     expect(Number(result.scoreTotal)).toBeLessThan(100);
     expect(Number(result.scoreTotal)).toBe(expected.total);
     expect(result.scoreBreakdown).toEqual(expected);

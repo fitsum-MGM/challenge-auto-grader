@@ -552,4 +552,124 @@ describe('createRunnerHandler', () => {
     expect(workspaceDir.startsWith(`${realRoot}/`)).toBe(true);
     rmSync(workspaceDir, { recursive: true, force: true });
   });
+
+  it('invokes runner.analyze before cleanup, persists quality, and scores all categories', async () => {
+    const sub = await seedSubmission();
+    const { logger } = makeCapturingLogger();
+    const registry = createRunnerRegistry();
+    let workspaceExistedDuringAnalyze = false;
+
+    const runner: ChallengeRunner = {
+      id: 'node-crud',
+      run: () =>
+        Promise.resolve({
+          outcome: 'completed',
+          report: makeReport(),
+          findings: [],
+        }),
+      analyze: (ctx) => {
+        workspaceExistedDuringAnalyze = existsSync(ctx.workspaceDir);
+        return Promise.resolve({
+          lint: { errorCount: 1, warningCount: 0, findings: ['index.js:1 (no-eval): eval'] },
+          complexity: { maxComplexity: 0, averageComplexity: 0, highComplexityFiles: [] },
+          hygiene: {
+            hasNodeModules: false,
+            hasEnvFile: false,
+            potentialSecretsCount: 0,
+            findings: [],
+          },
+          documentation: { hasReadme: true, hasSetupInstructions: true, findings: [] },
+        });
+      },
+    };
+    registry.register(runner);
+
+    const handler = createRunnerHandler({
+      db,
+      registry,
+      github: makeFakeGithub(),
+      sandboxRoot,
+      logger,
+      fetchAndExtractSubmission: makeOkFetcher(),
+    });
+
+    await processSubmission({ db, handler, logger }, { submissionId: sub.id });
+
+    expect(workspaceExistedDuringAnalyze).toBe(true);
+
+    const run = await db.gradingRun.findFirstOrThrow({ where: { submissionId: sub.id } });
+    const result = await db.result.findUniqueOrThrow({ where: { runId: run.id } });
+    const storedQuality = result.quality as Record<string, unknown>;
+    expect(storedQuality.lint).toEqual({
+      errorCount: 1,
+      warningCount: 0,
+      findings: ['index.js:1 (no-eval): eval'],
+    });
+    expect(storedQuality.documentation).toEqual({
+      hasReadme: true,
+      hasSetupInstructions: true,
+      findings: [],
+    });
+
+    const breakdown = result.scoreBreakdown as {
+      partial: boolean;
+      unmeasured: string[];
+      categories: {
+        quality: { status: string; score: number };
+        documentation: { status: string; score: number };
+      };
+    };
+    expect(breakdown.partial).toBe(false);
+    expect(breakdown.unmeasured).toEqual([]);
+    expect(breakdown.categories.quality.status).toBe('measured');
+    expect(breakdown.categories.quality.score).toBe(90);
+    expect(breakdown.categories.documentation.status).toBe('measured');
+    expect(breakdown.categories.documentation.score).toBe(100);
+  });
+
+  it('logs and records degraded quality without failing the run when runner.analyze throws', async () => {
+    const sub = await seedSubmission();
+    const { logger, entries } = makeCapturingLogger();
+    const registry = createRunnerRegistry();
+
+    const runner: ChallengeRunner = {
+      id: 'node-crud',
+      run: () =>
+        Promise.resolve({
+          outcome: 'completed',
+          report: makeReport(),
+          findings: [],
+        }),
+      analyze: () => Promise.reject(new Error('eslint crashed')),
+    };
+    registry.register(runner);
+
+    const handler = createRunnerHandler({
+      db,
+      registry,
+      github: makeFakeGithub(),
+      sandboxRoot,
+      logger,
+      fetchAndExtractSubmission: makeOkFetcher(),
+    });
+
+    await processSubmission({ db, handler, logger }, { submissionId: sub.id });
+
+    const updatedSub = await db.submission.findUniqueOrThrow({ where: { id: sub.id } });
+    expect(updatedSub.status).toBe('completed');
+
+    const run = await db.gradingRun.findFirstOrThrow({ where: { submissionId: sub.id } });
+    const result = await db.result.findUniqueOrThrow({ where: { runId: run.id } });
+    const storedQuality = result.quality as {
+      lint: { findings: string[] };
+      documentation: { hasReadme: boolean; findings: string[] };
+    };
+    expect(storedQuality.lint.findings).toEqual(['Static quality analysis failed']);
+    expect(storedQuality.documentation.hasReadme).toBe(false);
+
+    const errorLogs = entries.filter((e) => e.level === 'error');
+    expect(errorLogs.some((e) => e.obj.submissionId === sub.id && e.obj.runId === run.id)).toBe(
+      true,
+    );
+  });
 });
