@@ -6,6 +6,7 @@ import { GitHubAuthError, type InstallationTokenProvider } from '@grader/github'
 import {
   RunnerNotFoundError,
   validateRunnerOutputForStorage,
+  type QualityResult,
   type RunnerRegistry,
   type RunnerResult,
 } from '@grader/runners';
@@ -100,6 +101,32 @@ function removeRunWorkspace(workspaceDir: string, realRoot: string): void {
   } catch {
     // Directory already absent.
   }
+}
+
+function buildDegradedQualityResult(): QualityResult {
+  return {
+    lint: {
+      errorCount: 0,
+      warningCount: 0,
+      findings: ['Static quality analysis failed'],
+    },
+    complexity: {
+      maxComplexity: 0,
+      averageComplexity: 0,
+      highComplexityFiles: [],
+    },
+    hygiene: {
+      hasNodeModules: false,
+      hasEnvFile: false,
+      potentialSecretsCount: 0,
+      findings: [],
+    },
+    documentation: {
+      hasReadme: false,
+      hasSetupInstructions: false,
+      findings: ['Static quality analysis failed'],
+    },
+  };
 }
 
 function extractRawScoringConfig(challengeConfig: unknown): unknown {
@@ -323,8 +350,37 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         return { outcome, failureReason: `unscorable_${classification.reason}` };
       }
 
+      let qualityResult: QualityResult | undefined;
+      if (typeof runner.analyze === 'function') {
+        try {
+          qualityResult = await runner.analyze({
+            workspaceDir: extracted.workspaceDir,
+            signal,
+            logger: deps.logger,
+          });
+        } catch (err: unknown) {
+          deps.logger.error(
+            {
+              submissionId,
+              runId,
+              runner: runner.id,
+              error: err instanceof Error ? err.message : 'unknown',
+            },
+            'Static quality analysis failed; recording degraded quality result',
+          );
+          qualityResult = buildDegradedQualityResult();
+        }
+      }
+
       const scoreResult = scoreResultSchema.parse(
-        scoreRun({ report: selected.report, findings: selected.findings }, scoringConfig),
+        scoreRun(
+          {
+            report: selected.report,
+            findings: selected.findings,
+            ...(qualityResult !== undefined ? { quality: qualityResult } : {}),
+          },
+          scoringConfig,
+        ),
       );
 
       deps.logger.info(
@@ -346,12 +402,24 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         outcome: 'completed',
         scored: {
           result: scoreResult,
-          quality: {
-            findings: selected.findings,
-            server: selected.server ?? null,
-            attempts: attempts.length,
-            selectedAttempt,
-          },
+          quality:
+            qualityResult !== undefined
+              ? {
+                  lint: qualityResult.lint,
+                  complexity: qualityResult.complexity,
+                  hygiene: qualityResult.hygiene,
+                  documentation: qualityResult.documentation,
+                  findings: selected.findings,
+                  server: selected.server ?? null,
+                  attempts: attempts.length,
+                  selectedAttempt,
+                }
+              : {
+                  findings: selected.findings,
+                  server: selected.server ?? null,
+                  attempts: attempts.length,
+                  selectedAttempt,
+                },
         },
       };
     } finally {
