@@ -19,6 +19,36 @@ export {
   type QualityLintResult,
   type QualityResult,
 } from './quality.js';
+export {
+  CreateSubmissionAdjustmentBodySchema,
+  SORT_ORDER_VALUES,
+  SUBMISSION_SORT_BY_VALUES,
+  SUBMISSION_STATUS_VALUES,
+  SubmissionCompareQuerySchema,
+  SubmissionListQuerySchema,
+  type CandidateSummaryDto,
+  type CategorySubScoreDto,
+  type ChallengeSummaryDto,
+  type ComparisonSideDto,
+  type ComparisonSimilarityFlagDto,
+  type CreateSubmissionAdjustmentRequest,
+  type CreateSubmissionAdjustmentResponse,
+  type GradingRunSummaryDto,
+  type RawLogDto,
+  type RegradeSubmissionResponse,
+  type ScoreAdjustmentDto,
+  type SimilarityFlagDto,
+  type SortOrder,
+  type SubmissionCompareQuery,
+  type SubmissionComparisonResponse,
+  type SubmissionDetailResponse,
+  type SubmissionListQuery,
+  type SubmissionListResponse,
+  type SubmissionResultDetailDto,
+  type SubmissionSortBy,
+  type SubmissionStatusDto,
+  type SubmissionSummaryDto,
+} from './reviewer.js';
 
 import pino from 'pino';
 
