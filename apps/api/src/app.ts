@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
 import { verifyGithubSignature } from './github-signature.js';
 import { registerResultRoutes } from './results-routes.js';
+import { registerSubmissionRoutes, type SubmissionRegradeQueue } from './submission-routes.js';
 
 export {
   createAuthMiddleware,
@@ -60,6 +61,7 @@ export interface CreateAppOptions {
   auth?: AuthDeps;
   webhook?: WebhookOptions;
   queueStats?: SubmissionQueueStatsProvider;
+  submissionQueue?: SubmissionRegradeQueue;
 }
 
 const DEFAULT_SUBMISSION_LIMIT = 20;
@@ -604,6 +606,15 @@ export function createApp(options?: CreateAppOptions): express.Express {
       requireAuth,
       requireRole,
     });
+
+    registerSubmissionRoutes({
+      app,
+      db: deps.db,
+      logger: deps.logger,
+      requireAuth,
+      requireRole,
+      submissionQueue: options.submissionQueue ?? options.webhook?.queue,
+    });
   }
 
   // Final error-handling middleware: generic JSON only, never stack traces or request bodies.
@@ -611,7 +622,9 @@ export function createApp(options?: CreateAppOptions): express.Express {
     if (
       req.path === '/auth/login' ||
       req.path === '/webhooks/github' ||
-      req.path.startsWith('/results/')
+      req.path.startsWith('/results/') ||
+      req.path === '/submissions' ||
+      req.path.startsWith('/submissions/')
     ) {
       res.set('Cache-Control', 'no-store');
     }
