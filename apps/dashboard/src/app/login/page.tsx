@@ -17,9 +17,7 @@ export default async function LoginPage() {
         <h1 id="login-heading" className={styles.title}>
           Reviewer Sign In
         </h1>
-        <p className={styles.subtitle}>
-          Challenge Auto-Grader — Reviewer &amp; Admin Dashboard
-        </p>
+        <p className={styles.subtitle}>Challenge Auto-Grader — Reviewer &amp; Admin Dashboard</p>
         <LoginForm />
       </section>
     </main>

@@ -74,7 +74,10 @@ describe('Reviewer submissions REST API', () => {
     await db.$disconnect();
   });
 
-  async function seedUserAndToken(role: UserRole = 'reviewer', email = `${role}-${randomUUID().slice(0, 6)}@example.com`) {
+  async function seedUserAndToken(
+    role: UserRole = 'reviewer',
+    email = `${role}-${randomUUID().slice(0, 6)}@example.com`,
+  ) {
     const passwordHash = await hashPassword('test-password-123');
     const user = await db.user.create({
       data: { email, passwordHash, role },
@@ -229,9 +232,7 @@ describe('Reviewer submissions REST API', () => {
         },
       });
 
-      const res = await request(app)
-        .get('/challenges')
-        .set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get('/challenges').set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
@@ -347,10 +348,7 @@ describe('Reviewer submissions REST API', () => {
       const page1Body = page1.body as SubmissionListResponse;
       expect(page1Body.total).toBe(3);
       expect(page1Body.totalPages).toBe(2);
-      expect(page1Body.items.map((i) => i.id)).toEqual([
-        s2.submission.id,
-        s3.submission.id,
-      ]);
+      expect(page1Body.items.map((i) => i.id)).toEqual([s2.submission.id, s3.submission.id]);
 
       const page2 = await request(app)
         .get('/submissions')
@@ -404,7 +402,12 @@ describe('Reviewer submissions REST API', () => {
       const { token, user } = await seedUserAndToken('reviewer');
 
       const longLog = `start\x07\x0B\x1B\n${'x'.repeat(20_000)}`;
-      const { submission, run: run1, result: res1, challenge } = await seedSubmissionGraph({
+      const {
+        submission,
+        run: run1,
+        result: res1,
+        challenge,
+      } = await seedSubmissionGraph({
         scoreTotal: 78,
         attempt: 1,
         logReference: longLog,

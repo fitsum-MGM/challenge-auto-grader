@@ -31,10 +31,9 @@ export const SubmissionListQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   })
   .strict()
-  .refine(
-    (q) => q.minScore === undefined || q.maxScore === undefined || q.minScore <= q.maxScore,
-    { message: 'minScore must be less than or equal to maxScore' },
-  );
+  .refine((q) => q.minScore === undefined || q.maxScore === undefined || q.minScore <= q.maxScore, {
+    message: 'minScore must be less than or equal to maxScore',
+  });
 
 export type SubmissionListQuery = z.input<typeof SubmissionListQuerySchema>;
 
@@ -231,7 +230,9 @@ export const CreateSubmissionAdjustmentBodySchema = z
   })
   .strict();
 
-export type CreateSubmissionAdjustmentRequest = z.input<typeof CreateSubmissionAdjustmentBodySchema>;
+export type CreateSubmissionAdjustmentRequest = z.input<
+  typeof CreateSubmissionAdjustmentBodySchema
+>;
 
 export interface CreateSubmissionAdjustmentResponse {
   id: string;

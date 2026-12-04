@@ -173,8 +173,18 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
       return;
     }
 
-    const { challengeId, status, minScore, maxScore, search, github_username, sortBy, sortOrder, page, limit } =
-      parsed.data;
+    const {
+      challengeId,
+      status,
+      minScore,
+      maxScore,
+      search,
+      github_username,
+      sortBy,
+      sortOrder,
+      page,
+      limit,
+    } = parsed.data;
     const searchTerm = search ?? github_username;
 
     const conditions: Prisma.Sql[] = [Prisma.sql`1 = 1`];
@@ -304,8 +314,7 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
         }
         const latest = sub.gradingRuns[0] ?? null;
         const automatedScore = latest?.result ? Number(latest.result.scoreTotal) : null;
-        const deltas =
-          latest?.result?.scoreAdjustments.map((adj) => Number(adj.delta)) ?? [];
+        const deltas = latest?.result?.scoreAdjustments.map((adj) => Number(adj.delta)) ?? [];
         const computedEffective =
           automatedScore !== null ? effectiveScore(automatedScore, deltas) : null;
         items.push({

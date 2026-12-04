@@ -38,11 +38,7 @@ const TONE_CLASS: Record<StatusTone, string> = {
   neutral: styles.toneNeutral,
 };
 
-export function SubmissionsBrowser({
-  challenges,
-  data,
-  initialFilters,
-}: SubmissionsBrowserProps) {
+export function SubmissionsBrowser({ challenges, data, initialFilters }: SubmissionsBrowserProps) {
   const router = useRouter();
   const [challengeId, setChallengeId] = useState(initialFilters.challengeId);
   const [status, setStatus] = useState(initialFilters.status);
@@ -196,8 +192,7 @@ export function SubmissionsBrowser({
               className={styles.select}
               value={sortBy}
               onChange={(e) => {
-                const nextSort =
-                  e.target.value === 'created_at' ? 'created_at' : 'score_total';
+                const nextSort = e.target.value === 'created_at' ? 'created_at' : 'score_total';
                 setSortBy(nextSort);
                 navigateWithFilters({ sortBy: nextSort, page: 1 });
               }}
@@ -220,9 +215,7 @@ export function SubmissionsBrowser({
 
       <div className={styles.tableWrapper}>
         {data.items.length === 0 ? (
-          <div className={styles.emptyState}>
-            No submissions match the current filters.
-          </div>
+          <div className={styles.emptyState}>No submissions match the current filters.</div>
         ) : (
           <table className={styles.table}>
             <thead>
