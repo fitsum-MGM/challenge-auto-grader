@@ -20,6 +20,9 @@ export {
 export {
   effectiveScore,
   roundHalfUp,
+  scoreDocumentationCategory,
+  scoreHygieneCategory,
+  scoreQualityCategory,
   scoreResultSchema,
   scoreRun,
   type FunctionalTestEntry,

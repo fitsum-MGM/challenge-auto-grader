@@ -5,6 +5,20 @@ export {
   type Config,
   type WorkerConfig,
 } from './config.js';
+export {
+  CategoryScoreSchema,
+  QualityComplexityResultSchema,
+  QualityDocumentationResultSchema,
+  QualityHygieneResultSchema,
+  QualityLintResultSchema,
+  QualityResultSchema,
+  type CategoryScore,
+  type QualityComplexityResult,
+  type QualityDocumentationResult,
+  type QualityHygieneResult,
+  type QualityLintResult,
+  type QualityResult,
+} from './quality.js';
 
 import pino from 'pino';
 

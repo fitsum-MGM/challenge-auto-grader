@@ -1,6 +1,38 @@
 import { z } from 'zod';
 import { HarnessReportSchema, type HarnessReport } from './report.js';
 
+export interface QualityLintResult {
+  errorCount: number;
+  warningCount: number;
+  findings: string[];
+}
+
+export interface QualityComplexityResult {
+  maxComplexity: number;
+  averageComplexity: number;
+  highComplexityFiles: string[];
+}
+
+export interface QualityHygieneResult {
+  hasNodeModules: boolean;
+  hasEnvFile: boolean;
+  potentialSecretsCount: number;
+  findings: string[];
+}
+
+export interface QualityDocumentationResult {
+  hasReadme: boolean;
+  hasSetupInstructions: boolean;
+  findings: string[];
+}
+
+export interface QualityResult {
+  lint: QualityLintResult;
+  complexity: QualityComplexityResult;
+  hygiene: QualityHygieneResult;
+  documentation: QualityDocumentationResult;
+}
+
 export const FINDING_CODES = [
   'extra_dependency',
   'committed_node_modules',
@@ -93,6 +125,8 @@ export interface RunnerInput {
   signal?: AbortSignal;
   logger?: RunnerLogger;
 }
+
+export type RunContext = RunnerInput;
 
 export const RunnerServerStatusSchema = z
   .object({
@@ -218,4 +252,5 @@ export type RunnerResult = {
 export interface ChallengeRunner {
   id: string;
   run(input: RunnerInput): Promise<RunnerResult>;
+  analyze?(ctx: RunContext): Promise<QualityResult>;
 }
