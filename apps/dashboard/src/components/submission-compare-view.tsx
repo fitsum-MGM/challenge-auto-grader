@@ -6,6 +6,7 @@ import {
   extractQualityHygieneMetrics,
 } from '@/lib/submission-detail-format';
 import { formatSubmissionScore } from '@/lib/submissions-format';
+import { SimilarityDetailsBreakdown } from './similarity-details-breakdown';
 import styles from './submission-compare.module.css';
 
 function formatPassRate(side: ComparisonSideDto): string {
@@ -61,9 +62,7 @@ export function SubmissionCompareView({ data }: { data: SubmissionComparisonResp
             similarity)
           </strong>{' '}
           — Reviewed: {data.similarityFlag.reviewed ? 'Yes' : 'No'}
-          <pre className={styles.similarityDetails}>
-            <code>{JSON.stringify(data.similarityFlag.details, null, 2)}</code>
-          </pre>
+          <SimilarityDetailsBreakdown details={data.similarityFlag.details} maxPairs={10} />
         </div>
       ) : null}
 

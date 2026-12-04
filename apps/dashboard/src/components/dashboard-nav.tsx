@@ -6,7 +6,13 @@ import { useRouter } from 'next/navigation';
 import type { SessionUser } from '@/lib/session';
 import styles from './dashboard-nav.module.css';
 
-export function DashboardNav({ user }: { user: SessionUser }) {
+export function DashboardNav({
+  user,
+  unreviewedFlagsCount = 0,
+}: {
+  user: SessionUser;
+  unreviewedFlagsCount?: number;
+}) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -25,9 +31,27 @@ export function DashboardNav({ user }: { user: SessionUser }) {
     <>
       <header className={styles.header}>
         <div className={styles.headerInner}>
-          <Link href="/submissions" className={styles.brand}>
-            Challenge Auto-Grader
-          </Link>
+          <div className={styles.brandGroup}>
+            <Link href="/submissions" className={styles.brand}>
+              Challenge Auto-Grader
+            </Link>
+            <nav className={styles.navLinks} aria-label="Main navigation">
+              <Link href="/submissions" className={styles.navLink}>
+                Submissions
+              </Link>
+              <Link href="/similarity" className={styles.navLink}>
+                <span>Similarity Flags</span>
+                {unreviewedFlagsCount > 0 ? (
+                  <span
+                    className={styles.countBadge}
+                    aria-label={`${unreviewedFlagsCount} unreviewed`}
+                  >
+                    {unreviewedFlagsCount}
+                  </span>
+                ) : null}
+              </Link>
+            </nav>
+          </div>
           <div className={styles.userControls}>
             <span className={styles.userEmail}>{user.email}</span>
             <span className={styles.roleBadge}>{user.role}</span>

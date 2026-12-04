@@ -50,13 +50,23 @@ export {
   type SubmissionStatusDto,
   type SubmissionSummaryDto,
 } from './reviewer.js';
-export type {
-  Fingerprint,
-  OverlappingFilePair,
-  SimilarityComparisonResult,
-  SimilarityDetails,
-  SimilarityMatchSample,
-  SubmissionFingerprintProfile,
+export {
+  ReviewSimilarityFlagBodySchema,
+  SIMILARITY_REVIEW_FILTER_VALUES,
+  SimilarityFlagListQuerySchema,
+  type Fingerprint,
+  type OverlappingFilePair,
+  type ReviewSimilarityFlagRequest,
+  type ReviewSimilarityFlagResponse,
+  type SimilarityComparisonResult,
+  type SimilarityDetails,
+  type SimilarityFlagCandidateDto,
+  type SimilarityFlagListItemDto,
+  type SimilarityFlagListQuery,
+  type SimilarityFlagListResponse,
+  type SimilarityMatchSample,
+  type SimilarityReviewFilter,
+  type SubmissionFingerprintProfile,
 } from './similarity.js';
 
 import pino from 'pino';

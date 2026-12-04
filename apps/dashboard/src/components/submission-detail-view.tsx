@@ -9,6 +9,7 @@ import {
 import { AdjustmentForm } from './adjustment-form';
 import { RawLogViewer } from './raw-log-viewer';
 import { RegradeButton } from './regrade-button';
+import { SimilarityDetailsBreakdown } from './similarity-details-breakdown';
 import styles from './submission-detail.module.css';
 
 const TONE_CLASS: Record<StatusTone, string> = {
@@ -239,6 +240,7 @@ export function SubmissionDetailView({ detail }: { detail: SubmissionDetailRespo
                   <th>Compared Candidate</th>
                   <th>PR</th>
                   <th>Similarity</th>
+                  <th>Overlap Details</th>
                   <th>Reviewed</th>
                   <th>Action</th>
                 </tr>
@@ -249,6 +251,9 @@ export function SubmissionDetailView({ detail }: { detail: SubmissionDetailRespo
                     <td>{flag.otherCandidateUsername}</td>
                     <td>#{flag.otherPrNumber}</td>
                     <td>{(flag.similarity * 100).toFixed(1)}%</td>
+                    <td>
+                      <SimilarityDetailsBreakdown details={flag.details} maxPairs={3} />
+                    </td>
                     <td>{flag.reviewed ? 'Yes' : 'No'}</td>
                     <td>
                       <Link

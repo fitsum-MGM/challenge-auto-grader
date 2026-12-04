@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
 import { verifyGithubSignature } from './github-signature.js';
 import { registerResultRoutes } from './results-routes.js';
+import { registerSimilarityRoutes } from './similarity-routes.js';
 import { registerSubmissionRoutes, type SubmissionRegradeQueue } from './submission-routes.js';
 
 export {
@@ -615,6 +616,14 @@ export function createApp(options?: CreateAppOptions): express.Express {
       requireRole,
       submissionQueue: options.submissionQueue ?? options.webhook?.queue,
     });
+
+    registerSimilarityRoutes({
+      app,
+      db: deps.db,
+      logger: deps.logger,
+      requireAuth,
+      requireRole,
+    });
   }
 
   // Final error-handling middleware: generic JSON only, never stack traces or request bodies.
@@ -625,6 +634,7 @@ export function createApp(options?: CreateAppOptions): express.Express {
       req.path.startsWith('/results/') ||
       req.path === '/submissions' ||
       req.path.startsWith('/submissions/') ||
+      req.path.startsWith('/similarity/') ||
       req.path === '/challenges'
     ) {
       res.set('Cache-Control', 'no-store');
