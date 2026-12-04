@@ -90,6 +90,37 @@ function collectFindingMessages(score: ScoreResult): string[] {
       }
     }
   }
+
+  const qualityCategory = score.categories.quality;
+  if (qualityCategory.status === 'measured' && 'errorCount' in qualityCategory.details) {
+    if (qualityCategory.details.errorCount > 0) {
+      messages.push('Static analysis detected lint errors in the submission.');
+    }
+    if (qualityCategory.details.warningCount > 0) {
+      messages.push('Static analysis detected lint warnings in the submission.');
+    }
+    if (qualityCategory.details.highComplexityFiles.length > 0) {
+      messages.push('One or more source files exceed the cyclomatic complexity threshold.');
+    }
+  }
+
+  const hygieneFindings = score.categories.hygiene.details.findings ?? [];
+  if (hygieneFindings.some((f) => f.includes('.env'))) {
+    messages.push('Committed environment files were detected in the repository.');
+  }
+  if (hygieneFindings.some((f) => f.toLowerCase().includes('secret'))) {
+    messages.push('Potential hardcoded secrets were detected in the repository.');
+  }
+
+  const docCategory = score.categories.documentation;
+  if (docCategory.status === 'measured' && 'hasReadme' in docCategory.details) {
+    if (!docCategory.details.hasReadme) {
+      messages.push('No README file was found at the repository root.');
+    } else if (!docCategory.details.hasSetupInstructions) {
+      messages.push('The README file is missing basic setup or run instructions.');
+    }
+  }
+
   return messages;
 }
 
@@ -135,6 +166,30 @@ function renderCompletedComment(score: ScoreResult, mode: 'summary' | 'detailed'
     `| Required checks: ${requiredPassed} of ${requiredTotal} |`,
     `| Recommended checks: ${recommendedPassed} of ${recommendedTotal} |`,
   ];
+
+  const qualityCategory = score.categories.quality;
+  if (qualityCategory.status === 'measured' && 'errorCount' in qualityCategory.details) {
+    const hasQualityIssues =
+      qualityCategory.details.errorCount > 0 ||
+      qualityCategory.details.warningCount > 0 ||
+      qualityCategory.details.highComplexityFiles.length > 0;
+    lines.push(
+      hasQualityIssues
+        ? '| Code quality: issues detected |'
+        : '| Code quality: no issues detected |',
+    );
+  }
+
+  const docCategory = score.categories.documentation;
+  if (docCategory.status === 'measured' && 'hasReadme' in docCategory.details) {
+    if (!docCategory.details.hasReadme) {
+      lines.push('| Documentation: missing README |');
+    } else if (!docCategory.details.hasSetupInstructions) {
+      lines.push('| Documentation: README missing setup instructions |');
+    } else {
+      lines.push('| Documentation: README with setup instructions |');
+    }
+  }
 
   const findingMessages = collectFindingMessages(score);
   if (findingMessages.length > 0) {
