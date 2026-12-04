@@ -19,6 +19,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',
+      'apps/dashboard/.next/**',
       'packages/db/src/generated/**',
       'challenges/node-crud/**',
     ],
@@ -173,6 +174,18 @@ export default tseslint.config(
     },
   },
 
+  // ── Type-aware rules for apps/dashboard ───────────────────────────────────
+  {
+    files: ['apps/dashboard/src/**/*.ts', 'apps/dashboard/src/**/*.tsx'],
+    extends: [...tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        project: resolve(process.cwd(), 'apps/dashboard/tsconfig.lint.json'),
+        tsconfigRootDir: process.cwd(),
+      },
+    },
+  },
+
   // ── Project-wide extra rules ───────────────────────────────────────────────
   {
     files: ['**/*.ts'],
@@ -196,7 +209,7 @@ export default tseslint.config(
 
   // Type-aware extra rules (only on workspace src/ files that have a tsconfig)
   {
-    files: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts'],
+    files: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts', 'apps/dashboard/src/**/*.tsx'],
     rules: {
       // Unhandled promise rejections are silent bugs; always await or catch.
       '@typescript-eslint/no-floating-promises': 'error',
