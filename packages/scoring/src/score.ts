@@ -443,10 +443,7 @@ export function scoreDocumentationCategory(quality?: QualityResult): CategorySco
   if (!quality.documentation.hasSetupInstructions) {
     return {
       score: 50,
-      findings: [
-        'README.md present (+50 pts)',
-        'README.md is missing setup or run instructions',
-      ],
+      findings: ['README.md present (+50 pts)', 'README.md is missing setup or run instructions'],
     };
   }
 
@@ -602,10 +599,7 @@ export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResu
   const wDocumentationH = toHundredthsBigInt(config.weights.documentation);
 
   const measuredWeightSumH =
-    wFunctionalH +
-    wChecklistH +
-    wHygieneH +
-    (hasQuality ? wQualityH + wDocumentationH : 0n);
+    wFunctionalH + wChecklistH + wHygieneH + (hasQuality ? wQualityH + wDocumentationH : 0n);
 
   const unmeasured: Array<'quality' | 'documentation'> = [];
   if (!hasQuality) {

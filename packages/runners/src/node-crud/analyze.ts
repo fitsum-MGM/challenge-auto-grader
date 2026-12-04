@@ -1,15 +1,15 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
+import { ESLint, type Linter } from 'eslint';
+import tseslint from 'typescript-eslint';
 import type {
   QualityComplexityResult,
   QualityDocumentationResult,
   QualityHygieneResult,
   QualityLintResult,
   QualityResult,
-} from '@grader/shared';
-import { ESLint, type Linter } from 'eslint';
-import tseslint from 'typescript-eslint';
-import type { RunContext } from '../runner.js';
+  RunContext,
+} from '../runner.js';
 
 const MAX_INSPECTABLE_FILE_BYTES = 512 * 1024;
 const MAX_LINT_FINDINGS = 50;
@@ -247,7 +247,9 @@ async function walkWorkspace(workspaceDir: string): Promise<WalkedWorkspace> {
   };
 }
 
-async function analyzeDocumentation(readmePath: string | null): Promise<QualityDocumentationResult> {
+async function analyzeDocumentation(
+  readmePath: string | null,
+): Promise<QualityDocumentationResult> {
   if (readmePath === null) {
     return {
       hasReadme: false,

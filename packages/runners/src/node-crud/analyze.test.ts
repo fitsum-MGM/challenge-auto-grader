@@ -34,10 +34,7 @@ describe('analyzeNodeCrudWorkspace', () => {
       join(dir, 'README.md'),
       '# Challenge\n\nRun `npm install` and `npm start` to launch the server.\n',
     );
-    await writeFile(
-      join(dir, 'index.js'),
-      'export function add(a, b) {\n  return a + b;\n}\n',
-    );
+    await writeFile(join(dir, 'index.js'), 'export function add(a, b) {\n  return a + b;\n}\n');
     await writeFile(
       join(dir, 'helper.ts'),
       'export function greet(name: string): string {\n  return `Hello, ${name}`;\n}\n',
@@ -137,11 +134,9 @@ describe('analyzeNodeCrudWorkspace', () => {
     await writeFile(join(dir, 'README.md'), 'Run `npm start`.\n');
     await writeFile(
       join(dir, 'bad.js'),
-      [
-        'const unusedVar = 42;',
-        'eval("1 + 1");',
-        'export const res = undeclaredGlobal + 1;',
-      ].join('\n'),
+      ['const unusedVar = 42;', 'eval("1 + 1");', 'export const res = undeclaredGlobal + 1;'].join(
+        '\n',
+      ),
     );
 
     const result = await analyzeNodeCrudWorkspace({ workspaceDir: dir });
@@ -172,7 +167,10 @@ describe('analyzeNodeCrudWorkspace', () => {
 
   it('ignores candidate eslint.config.js and .eslintrc.json files', async () => {
     const dir = await makeTempWorkspace();
-    await writeFile(join(dir, 'eslint.config.js'), 'throw new Error("UNTRUSTED_CONFIG_EXECUTED");\n');
+    await writeFile(
+      join(dir, 'eslint.config.js'),
+      'throw new Error("UNTRUSTED_CONFIG_EXECUTED");\n',
+    );
     await writeFile(join(dir, '.eslintrc.json'), '{ "extends": "nonexistent-malicious-plugin" }\n');
     await writeFile(join(dir, 'index.js'), 'export const value = 1;\n');
 
