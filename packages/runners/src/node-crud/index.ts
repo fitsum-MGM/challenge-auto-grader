@@ -11,6 +11,7 @@ import {
   type RunnerInput,
   type RunnerResult,
 } from '../runner.js';
+import { analyzeNodeCrudWorkspace } from './analyze.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024;
@@ -298,5 +299,6 @@ export function createNodeCrudRunner(options: CreateNodeCrudRunnerOptions): Chal
   return {
     id: 'node-crud',
     run,
+    analyze: analyzeNodeCrudWorkspace,
   };
 }

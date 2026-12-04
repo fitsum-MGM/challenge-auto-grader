@@ -1,3 +1,4 @@
+import type { QualityResult } from '@grader/shared';
 import { z } from 'zod';
 import { HarnessReportSchema, type HarnessReport } from './report.js';
 
@@ -93,6 +94,8 @@ export interface RunnerInput {
   signal?: AbortSignal;
   logger?: RunnerLogger;
 }
+
+export type RunContext = RunnerInput;
 
 export const RunnerServerStatusSchema = z
   .object({
@@ -218,4 +221,5 @@ export type RunnerResult = {
 export interface ChallengeRunner {
   id: string;
   run(input: RunnerInput): Promise<RunnerResult>;
+  analyze?(ctx: RunContext): Promise<QualityResult>;
 }

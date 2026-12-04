@@ -37,6 +37,7 @@ export {
   type Finding,
   type FindingCode,
   type FindingLevel,
+  type RunContext,
   type RunnerInput,
   type RunnerLogger,
   type RunnerOutcome,
@@ -54,3 +55,4 @@ export {
   type RunnerRegistry,
 } from './registry.js';
 export { createNodeCrudRunner, type CreateNodeCrudRunnerOptions } from './node-crud/index.js';
+export { analyzeNodeCrudWorkspace } from './node-crud/analyze.js';
