@@ -152,6 +152,8 @@ SANDBOX_TESTS=1 npm test --workspace=packages/sandbox
 
 ### GitHub PR feedback sync
 
+See [docs/feedback.md](docs/feedback.md) for feedback modes, privacy guarantees, and sync behavior (and [docs/adr/013-pr-feedback.md](docs/adr/013-pr-feedback.md) for the design rationale).
+
 - `GITHUB_FEEDBACK_ENABLED` defaults to `false` (off) so demo and local setups do not require GitHub App credentials.
 - Before setting `GITHUB_FEEDBACK_ENABLED=true`, ensure your GitHub App has **Commit statuses (Read & write)** and **Pull requests (Read & write)** permissions, and provide `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` (with optional `FEEDBACK_CONCURRENCY` in `1..8`, default `2`).
 
