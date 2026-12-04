@@ -8,6 +8,7 @@ import {
   type TestLevel,
   type TestStatus,
 } from '@grader/runners';
+import type { CategoryScore, QualityResult } from '@grader/shared';
 import { z } from 'zod';
 import type { ScoringConfig } from './config.js';
 
@@ -133,10 +134,30 @@ const HygienePenaltyEntrySchema = z
 const HygieneDetailsSchema = z
   .object({
     penaltiesApplied: z.array(HygienePenaltyEntrySchema),
+    findings: z.array(z.string()).optional(),
   })
   .strict();
 
 const EmptyDetailsSchema = z.object({}).strict();
+
+const QualityDetailsSchema = z
+  .object({
+    errorCount: z.number().int().min(0),
+    warningCount: z.number().int().min(0),
+    maxComplexity: z.number().min(0),
+    averageComplexity: z.number().min(0),
+    highComplexityFiles: z.array(z.string()),
+    findings: z.array(z.string()),
+  })
+  .strict();
+
+const DocumentationDetailsSchema = z
+  .object({
+    hasReadme: z.boolean(),
+    hasSetupInstructions: z.boolean(),
+    findings: z.array(z.string()),
+  })
+  .strict();
 
 function makeCategorySchema<TNotes extends z.ZodTypeAny, TDetails extends z.ZodTypeAny>(
   notesSchema: TNotes,
@@ -173,10 +194,13 @@ export const scoreResultSchema = z
         functional: makeCategorySchema(z.array(z.enum(['no_tests'])), FunctionalDetailsSchema),
         checklist: makeCategorySchema(z.array(z.enum(['no_requirements'])), ChecklistDetailsSchema),
         hygiene: makeCategorySchema(z.array(FindingCodeSchema), HygieneDetailsSchema),
-        quality: makeCategorySchema(z.array(z.enum(['not_measured_yet'])), EmptyDetailsSchema),
+        quality: makeCategorySchema(
+          z.array(z.enum(['not_measured_yet'])),
+          z.union([EmptyDetailsSchema, QualityDetailsSchema]),
+        ),
         documentation: makeCategorySchema(
           z.array(z.enum(['not_measured_yet'])),
-          EmptyDetailsSchema,
+          z.union([EmptyDetailsSchema, DocumentationDetailsSchema]),
         ),
       })
       .strict(),
@@ -188,6 +212,7 @@ export type ScoreResult = z.infer<typeof scoreResultSchema>;
 export interface ScoreRunInput {
   report: HarnessReport | null;
   findings: readonly Finding[];
+  quality?: QualityResult;
 }
 
 interface FunctionalComputed {
@@ -345,6 +370,92 @@ function computeChecklist(report: HarnessReport | null): ChecklistComputed {
   };
 }
 
+const LINT_ERROR_PENALTY = 10;
+const LINT_WARNING_PENALTY = 2;
+const HIGH_COMPLEXITY_FILE_PENALTY = 10;
+const COMMITTED_ENV_PENALTY = 30;
+const POTENTIAL_SECRET_PENALTY = 40;
+
+/**
+ * Compute a 0-100 code quality sub-score and explainable findings from static analysis.
+ * Falls back to score 0 with an explanatory finding if QualityResult is omitted.
+ */
+export function scoreQualityCategory(quality?: QualityResult): CategoryScore {
+  if (quality === undefined) {
+    return {
+      score: 0,
+      findings: ['Quality analysis was not provided'],
+    };
+  }
+
+  const findings: string[] = [];
+  let score = 100;
+
+  if (quality.lint.errorCount > 0) {
+    const penalty = quality.lint.errorCount * LINT_ERROR_PENALTY;
+    score -= penalty;
+    findings.push(`${quality.lint.errorCount} lint error(s) (-${penalty} pts)`);
+  }
+
+  if (quality.lint.warningCount > 0) {
+    const penalty = quality.lint.warningCount * LINT_WARNING_PENALTY;
+    score -= penalty;
+    findings.push(`${quality.lint.warningCount} lint warning(s) (-${penalty} pts)`);
+  }
+
+  if (quality.complexity.highComplexityFiles.length > 0) {
+    const penalty = quality.complexity.highComplexityFiles.length * HIGH_COMPLEXITY_FILE_PENALTY;
+    score -= penalty;
+    findings.push(
+      `${quality.complexity.highComplexityFiles.length} high-complexity file(s) (-${penalty} pts)`,
+    );
+  }
+
+  if (findings.length === 0) {
+    findings.push('No lint or complexity issues detected');
+  }
+
+  return {
+    score: Math.max(0, score),
+    findings,
+  };
+}
+
+/**
+ * Compute a 0-100 documentation sub-score and explainable findings from static analysis.
+ * Falls back to score 0 with an explanatory finding if QualityResult is omitted.
+ */
+export function scoreDocumentationCategory(quality?: QualityResult): CategoryScore {
+  if (quality === undefined) {
+    return {
+      score: 0,
+      findings: ['Documentation analysis was not provided'],
+    };
+  }
+
+  if (!quality.documentation.hasReadme) {
+    return {
+      score: 0,
+      findings: ['Missing README.md at repository root'],
+    };
+  }
+
+  if (!quality.documentation.hasSetupInstructions) {
+    return {
+      score: 50,
+      findings: [
+        'README.md present (+50 pts)',
+        'README.md is missing setup or run instructions',
+      ],
+    };
+  }
+
+  return {
+    score: 100,
+    findings: ['README.md present with setup/run instructions (+100 pts)'],
+  };
+}
+
 interface HygieneComputed {
   scoreHundredths: bigint;
   notes: FindingCode[];
@@ -353,6 +464,7 @@ interface HygieneComputed {
     points: number;
     items?: string[];
   }>;
+  findings: string[];
 }
 
 function sanitizeItems(rawItems: readonly string[] | undefined): string[] | undefined {
@@ -371,7 +483,11 @@ function sanitizeItems(rawItems: readonly string[] | undefined): string[] | unde
   return safe.sort((a, b) => a.localeCompare(b));
 }
 
-function computeHygiene(findings: readonly Finding[], config: ScoringConfig): HygieneComputed {
+function computeHygiene(
+  findings: readonly Finding[],
+  config: ScoringConfig,
+  quality?: QualityResult,
+): HygieneComputed {
   let score = 100;
   const noteSet = new Set<FindingCode>();
   const penaltiesApplied: Array<{
@@ -379,14 +495,17 @@ function computeHygiene(findings: readonly Finding[], config: ScoringConfig): Hy
     points: number;
     items?: string[];
   }> = [];
+  const explanationFindings: string[] = [];
 
   const sortedFindings = [...findings].sort((a, b) => a.code.localeCompare(b.code));
+  let hasCommittedNodeModulesFinding = false;
 
   for (const finding of sortedFindings) {
     noteSet.add(finding.code);
     const safeItems = sanitizeItems(finding.items);
 
     if (finding.code === 'committed_node_modules') {
+      hasCommittedNodeModulesFinding = true;
       const points = config.penalties.committedNodeModules;
       score -= points;
       penaltiesApplied.push({
@@ -394,6 +513,7 @@ function computeHygiene(findings: readonly Finding[], config: ScoringConfig): Hy
         points,
         ...(safeItems !== undefined ? { items: safeItems } : {}),
       });
+      explanationFindings.push(`Committed node_modules directory detected (-${points} pts)`);
     } else if (finding.code === 'extra_dependency') {
       const itemCount = Math.max(1, safeItems?.length ?? 0);
       const points = Math.min(
@@ -406,7 +526,36 @@ function computeHygiene(findings: readonly Finding[], config: ScoringConfig): Hy
         points,
         ...(safeItems !== undefined ? { items: safeItems } : {}),
       });
+      explanationFindings.push(
+        `${itemCount} extra dependenc${itemCount === 1 ? 'y' : 'ies'} detected (-${points} pts)`,
+      );
     }
+  }
+
+  if (quality !== undefined) {
+    if (quality.hygiene.hasNodeModules && !hasCommittedNodeModulesFinding) {
+      const points = config.penalties.committedNodeModules;
+      score -= points;
+      explanationFindings.push(`Committed node_modules directory detected (-${points} pts)`);
+    }
+    if (quality.hygiene.hasEnvFile) {
+      score -= COMMITTED_ENV_PENALTY;
+      explanationFindings.push(`Committed .env file detected (-${COMMITTED_ENV_PENALTY} pts)`);
+    }
+    if (quality.hygiene.potentialSecretsCount > 0) {
+      const secretPenalty = Math.min(
+        100,
+        quality.hygiene.potentialSecretsCount * POTENTIAL_SECRET_PENALTY,
+      );
+      score -= secretPenalty;
+      explanationFindings.push(
+        `${quality.hygiene.potentialSecretsCount} potential secret(s) detected (-${secretPenalty} pts)`,
+      );
+    }
+  }
+
+  if (explanationFindings.length === 0) {
+    explanationFindings.push('No repository hygiene issues detected');
   }
 
   const clampedScore = Math.max(0, score);
@@ -414,6 +563,22 @@ function computeHygiene(findings: readonly Finding[], config: ScoringConfig): Hy
     scoreHundredths: BigInt(clampedScore) * 100n,
     notes: [...noteSet].sort((a, b) => a.localeCompare(b)),
     penaltiesApplied,
+    findings: explanationFindings,
+  };
+}
+
+/**
+ * Compute a 0-100 repository hygiene sub-score and explainable findings.
+ */
+export function scoreHygieneCategory(
+  findings: readonly Finding[],
+  config: ScoringConfig,
+  quality?: QualityResult,
+): CategoryScore {
+  const computed = computeHygiene(findings, config, quality);
+  return {
+    score: fromHundredthsBigInt(computed.scoreHundredths),
+    findings: computed.findings,
   };
 }
 
@@ -423,7 +588,12 @@ function computeHygiene(findings: readonly Finding[], config: ScoringConfig): Hy
 export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResult {
   const functional = computeFunctional(input.report, config);
   const checklist = computeChecklist(input.report);
-  const hygiene = computeHygiene(input.findings, config);
+  const hygiene = computeHygiene(input.findings, config, input.quality);
+  const hasQuality = input.quality !== undefined;
+  const qualityComputed = hasQuality ? scoreQualityCategory(input.quality) : null;
+  const docComputed = hasQuality ? scoreDocumentationCategory(input.quality) : null;
+  const qualityScoreH = qualityComputed !== null ? BigInt(qualityComputed.score) * 100n : 0n;
+  const docScoreH = docComputed !== null ? BigInt(docComputed.score) * 100n : 0n;
 
   const wFunctionalH = toHundredthsBigInt(config.weights.functional);
   const wChecklistH = toHundredthsBigInt(config.weights.checklist);
@@ -431,14 +601,20 @@ export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResu
   const wQualityH = toHundredthsBigInt(config.weights.quality);
   const wDocumentationH = toHundredthsBigInt(config.weights.documentation);
 
-  const measuredWeightSumH = wFunctionalH + wChecklistH + wHygieneH;
+  const measuredWeightSumH =
+    wFunctionalH +
+    wChecklistH +
+    wHygieneH +
+    (hasQuality ? wQualityH + wDocumentationH : 0n);
 
   const unmeasured: Array<'quality' | 'documentation'> = [];
-  if (wQualityH > 0n) {
-    unmeasured.push('quality');
-  }
-  if (wDocumentationH > 0n) {
-    unmeasured.push('documentation');
+  if (!hasQuality) {
+    if (wQualityH > 0n) {
+      unmeasured.push('quality');
+    }
+    if (wDocumentationH > 0n) {
+      unmeasured.push('documentation');
+    }
   }
 
   const partial = unmeasured.length > 0;
@@ -447,10 +623,14 @@ export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResu
   let effFunctionalH = 0n;
   let effChecklistH = 0n;
   let effHygieneH = 0n;
+  let effQualityH = 0n;
+  let effDocumentationH = 0n;
 
   let contribFunctionalH = 0n;
   let contribChecklistH = 0n;
   let contribHygieneH = 0n;
+  let contribQualityH = 0n;
+  let contribDocumentationH = 0n;
 
   let totalH = 0n;
 
@@ -471,10 +651,18 @@ export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResu
     );
     contribHygieneH = roundHalfUpBigInt(wHygieneH * hygiene.scoreHundredths, measuredWeightSumH);
 
-    const weightedSum =
+    let weightedSum =
       wFunctionalH * functional.scoreHundredths +
       wChecklistH * checklist.scoreHundredths +
       wHygieneH * hygiene.scoreHundredths;
+
+    if (hasQuality) {
+      effQualityH = roundHalfUpBigInt(wQualityH * 10_000n, measuredWeightSumH);
+      effDocumentationH = roundHalfUpBigInt(wDocumentationH * 10_000n, measuredWeightSumH);
+      contribQualityH = roundHalfUpBigInt(wQualityH * qualityScoreH, measuredWeightSumH);
+      contribDocumentationH = roundHalfUpBigInt(wDocumentationH * docScoreH, measuredWeightSumH);
+      weightedSum += wQualityH * qualityScoreH + wDocumentationH * docScoreH;
+    }
 
     totalH = clampHundredths(roundHalfUpBigInt(weightedSum, measuredWeightSumH), 0n, 10_000n);
   }
@@ -524,26 +712,60 @@ export function scoreRun(input: ScoreRunInput, config: ScoringConfig): ScoreResu
         notes: hygiene.notes,
         details: {
           penaltiesApplied: hygiene.penaltiesApplied,
+          ...(hasQuality ? { findings: hygiene.findings } : {}),
         },
       },
-      quality: {
-        status: 'not_measured',
-        weight: config.weights.quality,
-        effectiveWeight: 0,
-        score: null,
-        contribution: 0,
-        notes: ['not_measured_yet'],
-        details: {},
-      },
-      documentation: {
-        status: 'not_measured',
-        weight: config.weights.documentation,
-        effectiveWeight: 0,
-        score: null,
-        contribution: 0,
-        notes: ['not_measured_yet'],
-        details: {},
-      },
+      quality:
+        input.quality !== undefined && qualityComputed !== null
+          ? {
+              status: 'measured',
+              weight: config.weights.quality,
+              effectiveWeight: fromHundredthsBigInt(effQualityH),
+              score: qualityComputed.score,
+              contribution: fromHundredthsBigInt(contribQualityH),
+              notes: [],
+              details: {
+                errorCount: input.quality.lint.errorCount,
+                warningCount: input.quality.lint.warningCount,
+                maxComplexity: input.quality.complexity.maxComplexity,
+                averageComplexity: input.quality.complexity.averageComplexity,
+                highComplexityFiles: input.quality.complexity.highComplexityFiles,
+                findings: qualityComputed.findings,
+              },
+            }
+          : {
+              status: 'not_measured',
+              weight: config.weights.quality,
+              effectiveWeight: 0,
+              score: null,
+              contribution: 0,
+              notes: ['not_measured_yet'],
+              details: {},
+            },
+      documentation:
+        input.quality !== undefined && docComputed !== null
+          ? {
+              status: 'measured',
+              weight: config.weights.documentation,
+              effectiveWeight: fromHundredthsBigInt(effDocumentationH),
+              score: docComputed.score,
+              contribution: fromHundredthsBigInt(contribDocumentationH),
+              notes: [],
+              details: {
+                hasReadme: input.quality.documentation.hasReadme,
+                hasSetupInstructions: input.quality.documentation.hasSetupInstructions,
+                findings: docComputed.findings,
+              },
+            }
+          : {
+              status: 'not_measured',
+              weight: config.weights.documentation,
+              effectiveWeight: 0,
+              score: null,
+              contribution: 0,
+              notes: ['not_measured_yet'],
+              details: {},
+            },
     },
   };
 
