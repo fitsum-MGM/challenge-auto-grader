@@ -17,6 +17,7 @@ COPY packages/feedback/package.json ./packages/feedback/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
+COPY apps/dashboard/package.json ./apps/dashboard/
 
 RUN npm ci
 
@@ -68,6 +69,7 @@ COPY packages/feedback/package.json ./packages/feedback/
 COPY packages/db/package.json ./packages/db/
 COPY apps/api/package.json ./apps/api/
 COPY apps/worker/package.json ./apps/worker/
+COPY apps/dashboard/package.json ./apps/dashboard/
 
 RUN npm ci --omit=dev && npm cache clean --force
 

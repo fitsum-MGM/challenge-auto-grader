@@ -85,5 +85,21 @@ services:
       RECONCILE_INTERVAL_SECONDS: ${RECONCILE_INTERVAL_SECONDS:-60}
       RECONCILE_AFTER_SECONDS: ${RECONCILE_AFTER_SECONDS:-300}
 
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${DASHBOARD_PORT:-3001}:3001'
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      API_BASE_URL: http://api:${PORT:-3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
 volumes:
   postgres_data:

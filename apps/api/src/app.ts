@@ -624,7 +624,8 @@ export function createApp(options?: CreateAppOptions): express.Express {
       req.path === '/webhooks/github' ||
       req.path.startsWith('/results/') ||
       req.path === '/submissions' ||
-      req.path.startsWith('/submissions/')
+      req.path.startsWith('/submissions/') ||
+      req.path === '/challenges'
     ) {
       res.set('Cache-Control', 'no-store');
     }
