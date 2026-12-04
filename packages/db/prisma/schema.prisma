@@ -95,6 +95,7 @@ model Result {
   scoreTotal       Decimal           @map("score_total") @db.Decimal(5, 2)
   scoreBreakdown   Json              @map("score_breakdown")
   logReference     String?           @map("log_reference")
+  fingerprints     Json?             @map("fingerprints")
   run              GradingRun        @relation(fields: [runId], references: [id], onDelete: Restrict)
   scoreAdjustments ScoreAdjustment[]
 
