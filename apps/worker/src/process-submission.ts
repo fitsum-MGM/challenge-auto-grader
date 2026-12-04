@@ -2,10 +2,12 @@ import {
   InvalidStatusTransitionError,
   SubmissionNotFoundError,
   createSubmissionRepository,
+  type Prisma,
   type PrismaClient,
   type SubmissionRepository,
 } from '@grader/db';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
+import { runSimilarityCheckSafely } from './similarity-job.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_JOB_TIMEOUT_MS = 300_000;
@@ -177,6 +179,9 @@ async function finalizeRunAndSubmission(
           scoreTotal: scored.result.total,
           scoreBreakdown: scored.result,
           logReference: null,
+          ...(scored.fingerprints !== undefined
+            ? { fingerprints: scored.fingerprints as unknown as Prisma.InputJsonValue }
+            : {}),
         },
       });
 
@@ -388,6 +393,19 @@ export async function processSubmission(
   );
   if (finalized === 'skipped') {
     return 'skipped';
+  }
+
+  if (
+    execution.result.outcome === 'completed' &&
+    execution.result.scored?.fingerprints !== undefined
+  ) {
+    await runSimilarityCheckSafely({
+      db: deps.db,
+      submissionId,
+      runId: run.id,
+      profile: execution.result.scored.fingerprints,
+      logger: deps.logger,
+    });
   }
 
   await notifyStateChange(deps, submissionId);
