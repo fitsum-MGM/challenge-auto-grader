@@ -136,10 +136,11 @@ describe('purgeExpiredSubmissions', () => {
         state: 'success',
       },
     });
+    const [submissionAId, submissionBId] = [oldSubmission.id, recentSubmission.id].sort();
     await db.similarityFlag.create({
       data: {
-        submissionAId: oldSubmission.id,
-        submissionBId: recentSubmission.id,
+        submissionAId,
+        submissionBId,
         similarity: 0.9,
         details: {},
       },
