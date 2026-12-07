@@ -3,6 +3,12 @@ export interface Token {
   line: number;
 }
 
+export type SourceLanguage = 'js' | 'ts' | 'go';
+
+export interface TokenizeOptions {
+  language?: SourceLanguage;
+}
+
 const JS_TS_KEYWORDS = new Set([
   'abstract',
   'any',
@@ -79,6 +85,62 @@ const JS_TS_KEYWORDS = new Set([
   'yield',
 ]);
 
+const GO_KEYWORDS = new Set([
+  'any',
+  'bool',
+  'break',
+  'byte',
+  'case',
+  'chan',
+  'comparable',
+  'complex64',
+  'complex128',
+  'const',
+  'continue',
+  'default',
+  'defer',
+  'else',
+  'error',
+  'fallthrough',
+  'false',
+  'float32',
+  'float64',
+  'for',
+  'func',
+  'go',
+  'goto',
+  'if',
+  'import',
+  'int',
+  'int8',
+  'int16',
+  'int32',
+  'int64',
+  'interface',
+  'iota',
+  'map',
+  'nil',
+  'package',
+  'range',
+  'return',
+  'rune',
+  'select',
+  'string',
+  'struct',
+  'switch',
+  'true',
+  'type',
+  'uint',
+  'uint8',
+  'uint16',
+  'uint32',
+  'uint64',
+  'uintptr',
+  'var',
+]);
+
+const ALL_KEYWORDS = new Set([...JS_TS_KEYWORDS, ...GO_KEYWORDS]);
+
 const MULTI_CHAR_OPERATORS = [
   '===',
   '!==',
@@ -89,7 +151,11 @@ const MULTI_CHAR_OPERATORS = [
   '??=',
   '&&=',
   '||=',
+  '&^=',
   '...',
+  ':=',
+  '<-',
+  '&^',
   '==',
   '!=',
   '<=',
@@ -135,15 +201,27 @@ function isWhitespace(ch: string): boolean {
   return ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\f' || ch === '\v';
 }
 
+function resolveKeywordSet(language?: SourceLanguage): ReadonlySet<string> {
+  if (language === 'go') {
+    return GO_KEYWORDS;
+  }
+  if (language === 'js' || language === 'ts') {
+    return JS_TS_KEYWORDS;
+  }
+  return ALL_KEYWORDS;
+}
+
 /**
- * Lexically normalize JS/TS source code into a token stream with 1-based line numbers:
+ * Lexically normalize JS/TS/Go source code into a token stream with 1-based line numbers:
  * - Strips single-line and multi-line comments
  * - Collapses whitespace
- * - Normalizes string/template literals to `$STR`, numeric literals to `$NUM`,
+ * - Normalizes string/template/raw-string literals to `$STR`, numeric literals to `$NUM`,
  *   and non-keyword identifiers to `$ID`
  * - Preserves language keywords, operators, and punctuation
  */
-export function tokenizeSource(source: string): Token[] {
+export function tokenizeSource(source: string, options?: TokenizeOptions): Token[] {
+  const keywords = resolveKeywordSet(options?.language);
+  const isGoRawString = options?.language === 'go';
   const tokens: Token[] = [];
   let i = 0;
   let line = 1;
@@ -211,13 +289,13 @@ export function tokenizeSource(source: string): Token[] {
       continue;
     }
 
-    // Template literal
+    // Template literal (JS/TS) or raw string literal (Go)
     if (ch === '`') {
       const startLine = line;
       i += 1;
       while (i < len) {
         const cur = source[i];
-        if (cur === '\\') {
+        if (!isGoRawString && cur === '\\') {
           if (i + 1 < len && source[i + 1] === '\n') {
             line += 1;
           }
@@ -282,7 +360,7 @@ export function tokenizeSource(source: string): Token[] {
         i += 1;
       }
       const ident = source.slice(start, i);
-      const value = JS_TS_KEYWORDS.has(ident) ? ident : '$ID';
+      const value = keywords.has(ident) ? ident : '$ID';
       tokens.push({ value, line: startLine });
       continue;
     }
@@ -310,10 +388,10 @@ export function tokenizeSource(source: string): Token[] {
 }
 
 /**
- * Return a space-separated normalized token string for the given JS/TS source.
+ * Return a space-separated normalized token string for the given JS/TS/Go source.
  */
-export function normalizeSource(source: string): string {
-  return tokenizeSource(source)
+export function normalizeSource(source: string, options?: TokenizeOptions): string {
+  return tokenizeSource(source, options)
     .map((t) => t.value)
     .join(' ');
 }

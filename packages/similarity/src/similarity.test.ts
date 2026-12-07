@@ -14,12 +14,17 @@ describe('isSupportedSourcePath & filterSourceFiles', () => {
     expect(isSupportedSourcePath('src/index.ts')).toBe(true);
     expect(isSupportedSourcePath('src/app.jsx')).toBe(true);
     expect(isSupportedSourcePath('src/routes/items.mjs')).toBe(true);
+    expect(isSupportedSourcePath('cmd/server/main.go')).toBe(true);
 
     expect(isSupportedSourcePath('node_modules/express/index.js')).toBe(false);
+    expect(isSupportedSourcePath('vendor/github.com/pkg/errors/errors.go')).toBe(false);
     expect(isSupportedSourcePath('dist/index.js')).toBe(false);
     expect(isSupportedSourcePath('package-lock.json')).toBe(false);
+    expect(isSupportedSourcePath('go.mod')).toBe(false);
+    expect(isSupportedSourcePath('go.sum')).toBe(false);
     expect(isSupportedSourcePath('src/index.test.ts')).toBe(false);
     expect(isSupportedSourcePath('src/index.spec.js')).toBe(false);
+    expect(isSupportedSourcePath('cmd/server/main_test.go')).toBe(false);
     expect(isSupportedSourcePath('tests/api.ts')).toBe(false);
     expect(isSupportedSourcePath('src/types.d.ts')).toBe(false);
   });
@@ -63,6 +68,36 @@ describe('tokenizeSource & normalizeSource', () => {
     const normalized = normalizeSource(src);
     expect(normalized).toBe(
       'export async function $ID ( $ID : number ) { const $ID = $STR + $NUM ; return $ID ; }',
+    );
+  });
+
+  it('normalizes Go source files while stripping // and /* */ comments', () => {
+    const goSrc = `
+      package main
+
+      import "fmt"
+
+      // Item represents a record
+      type Item struct {
+        ID int
+      }
+
+      /* SumItems adds values */
+      func SumItems(items []Item) int {
+        total := 0
+        for _, it := range items {
+          if it.ID > 0 {
+            total += it.ID
+          }
+        }
+        fmt.Println(\`done\\\`)
+        return total
+      }
+    `;
+
+    const normalized = normalizeSource(goSrc, { language: 'go' });
+    expect(normalized).toBe(
+      'package $ID import $STR type $ID struct { $ID int } func $ID ( $ID [ ] $ID ) int { $ID := $NUM for $ID , $ID := range $ID { if $ID . $ID > $NUM { $ID += $ID . $ID } } $ID . $ID ( $STR ) return $ID }',
     );
   });
 });

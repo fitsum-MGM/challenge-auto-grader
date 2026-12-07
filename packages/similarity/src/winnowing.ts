@@ -1,6 +1,6 @@
 import type { Fingerprint, SubmissionFingerprintProfile } from '@grader/shared';
 import { filterSourceFiles, type FilterSourceFilesOptions, type SourceFile } from './files.js';
-import { tokenizeSource, type Token } from './tokenizer.js';
+import { tokenizeSource, type SourceLanguage, type Token } from './tokenizer.js';
 
 export const DEFAULT_KGRAM_SIZE = 5;
 export const DEFAULT_WINDOW_SIZE = 4;
@@ -124,7 +124,8 @@ export function generateFingerprints(
   let tokenCount = 0;
 
   for (const file of filteredFiles) {
-    const tokens = tokenizeSource(file.content);
+    const language: SourceLanguage = file.path.toLowerCase().endsWith('.go') ? 'go' : 'js';
+    const tokens = tokenizeSource(file.content, { language });
     tokenCount += tokens.length;
 
     if (tokens.length < k) {
