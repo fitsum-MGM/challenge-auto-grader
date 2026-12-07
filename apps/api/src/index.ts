@@ -1,5 +1,10 @@
 import { createDbClient } from '@grader/db';
-import { countActiveWorkers, createSubmissionQueue, pingRedis } from '@grader/queue';
+import {
+  countActiveWorkers,
+  createSubmissionQueue,
+  createWebhookDeliveryReplayStore,
+  pingRedis,
+} from '@grader/queue';
 import { createLogger, loadConfig, ConfigError } from '@grader/shared';
 import { createApp } from './app.js';
 
@@ -39,6 +44,10 @@ const app = createApp({
     secret: config.GITHUB_WEBHOOK_SECRET,
     logger,
     queue: submissionQueue,
+    replayStore: createWebhookDeliveryReplayStore(submissionQueue.queue),
+    rateLimit: {
+      trustProxy: config.TRUST_PROXY,
+    },
     submissionLimit: {
       maxSubmissions: config.SUBMISSION_LIMIT_PER_HOUR,
       windowSeconds: 3600,
