@@ -58,6 +58,13 @@ export {
   type WorkerHeartbeatLoop,
 } from './heartbeat.js';
 
+export {
+  WEBHOOK_DELIVERY_KEY_PREFIX,
+  DEFAULT_WEBHOOK_DELIVERY_TTL_SECONDS,
+  createWebhookDeliveryReplayStore,
+  type WebhookDeliveryReplayStore,
+} from './delivery-replay.js';
+
 // Test-only exports — see test-support.ts for safety guards.
 export {
   InvalidTestRedisUrlError,
