@@ -13,6 +13,7 @@ import {
   createFeedbackWorker,
   createSubmissionQueue,
   createSubmissionWorker,
+  startWorkerHeartbeatLoop,
   type FeedbackQueue,
   type FeedbackWorker,
 } from '@grader/queue';
@@ -211,6 +212,11 @@ async function start(): Promise<void> {
     config.STALE_SWEEP_INTERVAL_MS,
   );
 
+  const workerHeartbeat = startWorkerHeartbeatLoop({
+    queue: queue.queue,
+    logger,
+  });
+
   logger.info(
     {
       handler: config.WORKER_HANDLER,
@@ -237,6 +243,7 @@ async function start(): Promise<void> {
 
     reconcilerLoop.stop();
     staleRunDetector.stop();
+    workerHeartbeat.stop();
 
     const forceExitTimer = setTimeout(() => {
       logger.error({}, 'Graceful shutdown timed out, forcing exit');

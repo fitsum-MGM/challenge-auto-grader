@@ -79,14 +79,67 @@ export {
 
 import pino from 'pino';
 
+const SENSITIVE_KEY_REGEX = /(?:token|secret|password|authorization)/i;
+const REDACTED_VALUE = '[REDACTED]';
+
+function redactSensitiveKeys(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  if (value instanceof Date || value instanceof RegExp) {
+    return value;
+  }
+  if (seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveKeys(item, seen));
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value)) {
+    out[key] = SENSITIVE_KEY_REGEX.test(key) ? REDACTED_VALUE : redactSensitiveKeys(val, seen);
+  }
+  return out;
+}
+
 /**
- * Creates a structured JSON logger bound to a service name.
+ * Creates a structured JSON logger bound to a service name with automatic secret redaction.
  * @param level - Pino log level; defaults to 'info' if omitted.
  */
-export function createLogger(name: string, level?: string): pino.Logger {
-  return pino({
+export function createLogger(
+  name: string,
+  level?: string,
+  destination?: pino.DestinationStream,
+): pino.Logger {
+  const options: pino.LoggerOptions = {
     level: level ?? 'info',
     // pino emits JSON by default; no transport needed.
     base: { service: name },
-  });
+    redact: {
+      paths: [
+        'token',
+        '*.token',
+        'secret',
+        '*.secret',
+        'password',
+        '*.password',
+        'passwordHash',
+        '*.passwordHash',
+        'authorization',
+        '*.authorization',
+        'headers.authorization',
+        '*.headers.authorization',
+      ],
+      censor: REDACTED_VALUE,
+    },
+    formatters: {
+      log(obj) {
+        return redactSensitiveKeys(obj) as Record<string, unknown>;
+      },
+    },
+  };
+  return destination ? pino(options, destination) : pino(options);
 }

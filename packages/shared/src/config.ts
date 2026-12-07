@@ -51,6 +51,7 @@ const configSchema = z.object({
     .min(1, 'SUBMISSION_LIMIT_PER_HOUR must be between 1 and 1000')
     .max(1000, 'SUBMISSION_LIMIT_PER_HOUR must be between 1 and 1000')
     .default(20),
+  METRICS_TOKEN: z.string().min(16, 'METRICS_TOKEN must be at least 16 characters').optional(),
 });
 
 export type Config = z.infer<typeof configSchema>;
