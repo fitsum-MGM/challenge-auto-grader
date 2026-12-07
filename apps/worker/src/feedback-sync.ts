@@ -16,6 +16,7 @@ import {
   type UpdateIssueCommentInput,
 } from '@grader/github';
 import { scoreResultSchema, type ScoreResult } from '@grader/scoring';
+import { withGitHubRetry } from './github-retry.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OWNER_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
@@ -39,6 +40,7 @@ export interface SyncFeedbackDeps {
   github: GithubFeedbackClient;
   logger: SyncFeedbackLogger;
   enabled?: boolean;
+  maxGithubRetries?: number;
 }
 
 export type SyncFeedbackOutcome = 'posted' | 'unchanged' | 'skipped';
@@ -188,6 +190,7 @@ export async function syncFeedback(
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
         take: 1,
         select: {
+          failureReason: true,
           result: {
             select: {
               scoreBreakdown: true,
@@ -255,13 +258,20 @@ export async function syncFeedback(
   }
 
   const flakyRetry = extractFlakyRetry(latestRun?.result?.quality);
-  const feedbackInput: FeedbackInput =
-    flakyRetry !== undefined ? { ...mappedPhase, flakyRetry } : mappedPhase;
+  const feedbackInput: FeedbackInput = {
+    ...mappedPhase,
+    ...(flakyRetry !== undefined ? { flakyRetry } : {}),
+    ...(latestRun?.failureReason !== undefined && latestRun.failureReason !== null
+      ? { failureReason: latestRun.failureReason }
+      : {}),
+  };
   const rendered = renderFeedback(feedbackInput, feedbackConfig);
   if (rendered.status === null) {
     return 'skipped';
   }
   const desiredStatus = rendered.status;
+
+  const maxRetries = deps.maxGithubRetries ?? 0;
 
   let didPost = false;
 
@@ -285,14 +295,18 @@ export async function syncFeedback(
         select: { status: true },
       });
       if (freshSubmission && freshSubmission.status === submission.status) {
-        await deps.github.createCommitStatus({
-          owner: repoTarget.owner,
-          repo: repoTarget.repo,
-          sha: submission.commitSha,
-          state: desiredStatus.state,
-          description: desiredStatus.description,
-          context: STATUS_CONTEXT,
-        });
+        await withGitHubRetry(
+          () =>
+            deps.github.createCommitStatus({
+              owner: repoTarget.owner,
+              repo: repoTarget.repo,
+              sha: submission.commitSha,
+              state: desiredStatus.state,
+              description: desiredStatus.description,
+              context: STATUS_CONTEXT,
+            }),
+          { maxRetries, logger: deps.logger, operation: 'createCommitStatus' },
+        );
 
         await deps.db.submissionStatusRecord.upsert({
           where: { submissionId: submission.id },
@@ -337,12 +351,16 @@ export async function syncFeedback(
 
           if (existingComment !== null) {
             try {
-              await deps.github.updateIssueComment({
-                owner: repoTarget.owner,
-                repo: repoTarget.repo,
-                commentId: Number(existingComment.commentId),
-                body: commentBody,
-              });
+              await withGitHubRetry(
+                () =>
+                  deps.github.updateIssueComment({
+                    owner: repoTarget.owner,
+                    repo: repoTarget.repo,
+                    commentId: Number(existingComment.commentId),
+                    body: commentBody,
+                  }),
+                { maxRetries, logger: deps.logger, operation: 'updateIssueComment' },
+              );
               await deps.db.prComment.update({
                 where: { id: existingComment.id },
                 data: { updatedAt: new Date() },
@@ -350,12 +368,16 @@ export async function syncFeedback(
               return true;
             } catch (err: unknown) {
               if (err instanceof GithubApiError && err.kind === 'not_found') {
-                const created = await deps.github.createIssueComment({
-                  owner: repoTarget.owner,
-                  repo: repoTarget.repo,
-                  issueNumber: submission.prNumber,
-                  body: commentBody,
-                });
+                const created = await withGitHubRetry(
+                  () =>
+                    deps.github.createIssueComment({
+                      owner: repoTarget.owner,
+                      repo: repoTarget.repo,
+                      issueNumber: submission.prNumber,
+                      body: commentBody,
+                    }),
+                  { maxRetries, logger: deps.logger, operation: 'createIssueComment' },
+                );
                 await deps.db.prComment.update({
                   where: { id: existingComment.id },
                   data: { commentId: BigInt(created.id), updatedAt: new Date() },
@@ -366,12 +388,16 @@ export async function syncFeedback(
             }
           }
 
-          const created = await deps.github.createIssueComment({
-            owner: repoTarget.owner,
-            repo: repoTarget.repo,
-            issueNumber: submission.prNumber,
-            body: commentBody,
-          });
+          const created = await withGitHubRetry(
+            () =>
+              deps.github.createIssueComment({
+                owner: repoTarget.owner,
+                repo: repoTarget.repo,
+                issueNumber: submission.prNumber,
+                body: commentBody,
+              }),
+            { maxRetries, logger: deps.logger, operation: 'createIssueComment' },
+          );
 
           try {
             await deps.db.prComment.create({

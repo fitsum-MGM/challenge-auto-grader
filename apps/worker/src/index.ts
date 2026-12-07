@@ -111,6 +111,8 @@ async function buildHandler(): Promise<SubmissionHandler> {
     github,
     sandboxRoot: config.SANDBOX_ROOT!,
     logger,
+    maxRepoSizeKb: config.MAX_REPO_SIZE_KB,
+    maxGithubRetries: config.MAX_GITHUB_RETRIES,
   });
 }
 
@@ -151,7 +153,15 @@ async function start(): Promise<void> {
           typeof data === 'object' && data !== null && !Array.isArray(data)
             ? (data as { submissionId?: unknown }).submissionId
             : undefined;
-        await syncFeedback({ db, github: githubWriteClient, logger }, submissionId);
+        await syncFeedback(
+          {
+            db,
+            github: githubWriteClient,
+            logger,
+            maxGithubRetries: config.MAX_GITHUB_RETRIES,
+          },
+          submissionId,
+        );
       },
     });
   }
