@@ -100,7 +100,7 @@ export function parseGoTestJson(
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         continue;
       }
-      event = parsed as GoTestJsonEvent;
+      event = parsed;
     } catch {
       // Non-JSON compiler or runtime line; preserved in rawLogs.
       continue;

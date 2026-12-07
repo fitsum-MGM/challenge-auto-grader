@@ -49,8 +49,8 @@ function makeMockSandbox(
     run,
     startContainer: vi.fn(),
     runWithServer: vi.fn(),
-    verifySupport: vi.fn(async () => {}),
-    removeStaleSandboxes: vi.fn(async () => 0),
+    verifySupport: vi.fn(() => Promise.resolve()),
+    removeStaleSandboxes: vi.fn(() => Promise.resolve(0)),
   };
 
   return { sandbox, calls };
@@ -157,7 +157,7 @@ describe('GoApiRunner', () => {
     const { sandbox, calls } = makeMockSandbox(() => makeSandboxResult({ exitCode: 0 }));
     const runner = createGoApiRunner({
       sandbox,
-      imageExists: async () => true,
+      imageExists: () => Promise.resolve(true),
     });
 
     expect(runner.id).toBe('go-api');
@@ -195,7 +195,7 @@ describe('GoApiRunner', () => {
 
     const runner = createGoApiRunner({
       sandbox,
-      imageExists: async () => true,
+      imageExists: () => Promise.resolve(true),
       testFiles: [
         {
           relativePath: 'official_api_test.go',
@@ -240,7 +240,7 @@ describe('GoApiRunner', () => {
 
     const runner = createGoApiRunner({
       sandbox,
-      imageExists: async () => true,
+      imageExists: () => Promise.resolve(true),
     });
 
     const result = await runner.run({ workspaceDir: dir });
@@ -256,7 +256,7 @@ describe('GoApiRunner', () => {
     const { sandbox } = makeMockSandbox(() => makeSandboxResult());
     const runner = createGoApiRunner({
       sandbox,
-      imageExists: async () => true,
+      imageExists: () => Promise.resolve(true),
     });
 
     const result = await runner.run({ workspaceDir: dir });
