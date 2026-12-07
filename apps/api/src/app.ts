@@ -13,6 +13,11 @@ import helmet from 'helmet';
 import { z } from 'zod';
 import { createAuthMiddleware } from './auth-middleware.js';
 import { verifyGithubSignature } from './github-signature.js';
+import {
+  collectOperationalMetrics,
+  formatPrometheusMetrics,
+  isMetricsTokenValid,
+} from './metrics.js';
 import { registerResultRoutes } from './results-routes.js';
 import { registerSimilarityRoutes } from './similarity-routes.js';
 import { registerSubmissionRoutes, type SubmissionRegradeQueue } from './submission-routes.js';
@@ -58,11 +63,27 @@ export interface WebhookOptions {
   submissionLimit?: SubmissionLimitOptions;
 }
 
+export interface HealthCheckDeps {
+  checkDb: () => Promise<void>;
+  checkRedis: () => Promise<void>;
+  getActiveWorkers: () => Promise<number>;
+  timeoutMs?: number;
+}
+
+export interface MetricsOptions {
+  db: PrismaClient;
+  queue: SubmissionQueueStatsProvider;
+  metricsToken?: string;
+  now?: () => Date;
+}
+
 export interface CreateAppOptions {
   auth?: AuthDeps;
   webhook?: WebhookOptions;
   queueStats?: SubmissionQueueStatsProvider;
   submissionQueue?: SubmissionRegradeQueue;
+  health?: HealthCheckDeps;
+  metrics?: MetricsOptions;
 }
 
 const DEFAULT_SUBMISSION_LIMIT = 20;
@@ -372,9 +393,128 @@ export function createApp(options?: CreateAppOptions): express.Express {
 
   app.use(express.json({ limit: '10kb' }));
 
-  app.get('/health', (_req, res) => {
-    res.status(200).json({ status: 'ok' });
+  async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('Health check timed out'));
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([promise, timeoutPromise]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
+  app.get('/health', async (_req, res) => {
+    if (!options?.health) {
+      res.status(200).json({ status: 'ok' });
+      return;
+    }
+
+    const health = options.health;
+    const timeoutMs = health.timeoutMs ?? 2000;
+
+    const [dbCheck, redisCheck] = await Promise.allSettled([
+      withTimeout(health.checkDb(), timeoutMs),
+      withTimeout(health.checkRedis(), timeoutMs),
+    ]);
+
+    const dbOk = dbCheck.status === 'fulfilled';
+    const redisOk = redisCheck.status === 'fulfilled';
+
+    let activeWorkers = 0;
+    if (redisOk) {
+      try {
+        activeWorkers = await withTimeout(health.getActiveWorkers(), timeoutMs);
+      } catch {
+        activeWorkers = 0;
+      }
+    }
+
+    if (!dbOk || !redisOk) {
+      res.status(503).json({
+        status: 'unhealthy',
+        db: dbOk ? 'ok' : 'error',
+        redis: redisOk ? 'ok' : 'error',
+        activeWorkers,
+      });
+      return;
+    }
+
+    res.status(200).json({
+      status: activeWorkers > 0 ? 'ok' : 'degraded',
+      db: 'ok',
+      redis: 'ok',
+      activeWorkers,
+    });
   });
+
+  const metricsDeps: MetricsOptions | undefined =
+    options?.metrics ??
+    (options?.auth && options?.queueStats
+      ? { db: options.auth.db, queue: options.queueStats }
+      : undefined);
+
+  if (metricsDeps) {
+    const authMiddleware = options?.auth
+      ? createAuthMiddleware({
+          db: options.auth.db,
+          jwtSecret: options.auth.jwtSecret,
+          logger: options.auth.logger,
+        })
+      : null;
+
+    const sendMetrics = async (req: Request, res: Response): Promise<void> => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        const metrics = await collectOperationalMetrics(metricsDeps);
+        const accept = req.headers.accept ?? '';
+        if (typeof accept === 'string' && accept.includes('text/plain')) {
+          res
+            .status(200)
+            .type('text/plain; version=0.0.4; charset=utf-8')
+            .send(formatPrometheusMetrics(metrics));
+          return;
+        }
+        res.status(200).json(metrics);
+      } catch (err: unknown) {
+        options?.auth?.logger.error(
+          { errorType: err instanceof Error ? err.name : 'Error' },
+          'Failed to collect operational metrics',
+        );
+        res.status(500).json({ error: 'internal_error' });
+      }
+    };
+
+    app.get('/metrics', (req, res, next) => {
+      if (isMetricsTokenValid(req, metricsDeps.metricsToken)) {
+        void sendMetrics(req, res);
+        return;
+      }
+      if (!authMiddleware) {
+        res.set('Cache-Control', 'no-store');
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+      }
+      void authMiddleware.requireAuth(req, res, (authErr?: unknown) => {
+        if (authErr) {
+          next(authErr);
+          return;
+        }
+        void authMiddleware.requireRole('admin')(req, res, (roleErr?: unknown) => {
+          if (roleErr) {
+            next(roleErr);
+            return;
+          }
+          void sendMetrics(req, res);
+        });
+      });
+    });
+  }
 
   if (options?.auth) {
     const deps = options.auth;

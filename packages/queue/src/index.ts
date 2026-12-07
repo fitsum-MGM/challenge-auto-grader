@@ -45,6 +45,19 @@ export {
   type FeedbackWorker,
 } from './feedback-worker.js';
 
+export {
+  WORKER_HEARTBEAT_PREFIX,
+  DEFAULT_HEARTBEAT_TTL_SECONDS,
+  DEFAULT_HEARTBEAT_INTERVAL_MS,
+  writeWorkerHeartbeat,
+  countActiveWorkers,
+  pingRedis,
+  startWorkerHeartbeatLoop,
+  type HeartbeatLogger,
+  type StartWorkerHeartbeatOptions,
+  type WorkerHeartbeatLoop,
+} from './heartbeat.js';
+
 // Test-only exports — see test-support.ts for safety guards.
 export {
   InvalidTestRedisUrlError,

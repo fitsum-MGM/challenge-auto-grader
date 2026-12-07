@@ -1,5 +1,5 @@
 import { createDbClient } from '@grader/db';
-import { createSubmissionQueue } from '@grader/queue';
+import { countActiveWorkers, createSubmissionQueue, pingRedis } from '@grader/queue';
 import { createLogger, loadConfig, ConfigError } from '@grader/shared';
 import { createApp } from './app.js';
 
@@ -46,6 +46,18 @@ const app = createApp({
   },
   queueStats: submissionQueue,
   submissionQueue,
+  health: {
+    checkDb: async () => {
+      await db.$queryRaw`SELECT 1`;
+    },
+    checkRedis: () => pingRedis(submissionQueue.queue),
+    getActiveWorkers: () => countActiveWorkers(submissionQueue.queue),
+  },
+  metrics: {
+    db,
+    queue: submissionQueue,
+    metricsToken: config.METRICS_TOKEN,
+  },
 });
 
 const server = app.listen(config.PORT, () => {
