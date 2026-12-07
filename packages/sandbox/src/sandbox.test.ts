@@ -115,6 +115,51 @@ describe('sandbox unit tests', () => {
         'console.log(1)',
       ]);
     });
+
+    it('emits zero --env flags when env is omitted and never leaks host process.env', () => {
+      const prevJwt = process.env.JWT_SECRET;
+      const prevWebhook = process.env.GITHUB_WEBHOOK_SECRET;
+      process.env.JWT_SECRET = 'host-jwt-canary-secret-value';
+      process.env.GITHUB_WEBHOOK_SECRET = 'host-webhook-canary-secret-value';
+
+      try {
+        const cleanArgs = buildDockerArgs(
+          {
+            image: 'node:26-slim',
+            command: ['node', '-e', 'console.log(1)'],
+            workspaceDir: '/tmp/ws',
+            limits: { memoryMb: 128, cpus: 0.5, pids: 64, tmpfsMb: 32 },
+          },
+          'grader-sandbox-abcdef0123456789',
+        );
+
+        const imageIndex = cleanArgs.indexOf('node:26-slim');
+        const dockerFlags = cleanArgs.slice(0, imageIndex);
+        expect(dockerFlags).not.toContain('--env');
+        expect(cleanArgs.join(' ')).not.toContain('host-jwt-canary-secret-value');
+        expect(cleanArgs.join(' ')).not.toContain('host-webhook-canary-secret-value');
+
+        // MemorySwap must equal Memory to disable swap, and tmpfs/pids/cpus must reflect limits.
+        expect(dockerFlags[dockerFlags.indexOf('--memory') + 1]).toBe('128m');
+        expect(dockerFlags[dockerFlags.indexOf('--memory-swap') + 1]).toBe('128m');
+        expect(dockerFlags[dockerFlags.indexOf('--pids-limit') + 1]).toBe('64');
+        expect(dockerFlags[dockerFlags.indexOf('--cpus') + 1]).toBe('0.5');
+        expect(dockerFlags[dockerFlags.indexOf('--tmpfs') + 1]).toBe(
+          '/tmp:rw,noexec,nosuid,nodev,size=32m',
+        );
+      } finally {
+        if (prevJwt === undefined) {
+          delete process.env.JWT_SECRET;
+        } else {
+          process.env.JWT_SECRET = prevJwt;
+        }
+        if (prevWebhook === undefined) {
+          delete process.env.GITHUB_WEBHOOK_SECRET;
+        } else {
+          process.env.GITHUB_WEBHOOK_SECRET = prevWebhook;
+        }
+      }
+    });
   });
 
   describe('input validation', () => {
