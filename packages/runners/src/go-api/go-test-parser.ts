@@ -33,7 +33,11 @@ const MAX_TEST_ID_LEN = 64;
 const MAX_OUTPUT_LINES_PER_TEST = 100;
 
 function clampDurationMs(elapsedSeconds: unknown): number {
-  if (typeof elapsedSeconds !== 'number' || !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
+  if (
+    typeof elapsedSeconds !== 'number' ||
+    !Number.isFinite(elapsedSeconds) ||
+    elapsedSeconds < 0
+  ) {
     return 0;
   }
   return Math.min(MAX_DURATION_MS, Math.round(elapsedSeconds * 1000));
@@ -181,8 +185,7 @@ export function parseGoTestJson(
   const testsTotal = tests.length;
   const compileFailed =
     sawBuildFail ||
-    (testsTotal === 0 &&
-      (sawPackageFailWithoutTests || (exitCode !== null && exitCode !== 0)));
+    (testsTotal === 0 && (sawPackageFailWithoutTests || (exitCode !== null && exitCode !== 0)));
 
   const rawLogs = [stdout.trimEnd(), stderr.trimEnd()].filter((s) => s.length > 0).join('\n');
 

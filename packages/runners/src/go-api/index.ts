@@ -18,11 +18,7 @@ import type {
   RunnerResult,
 } from '../runner.js';
 import { analyzeGoApiWorkspace } from './analyze.js';
-import {
-  parseGoTestJson,
-  toHarnessReport,
-  type GoParsedTestCase,
-} from './go-test-parser.js';
+import { parseGoTestJson, toHarnessReport, type GoParsedTestCase } from './go-test-parser.js';
 
 const execFileAsync = promisify(execFile);
 

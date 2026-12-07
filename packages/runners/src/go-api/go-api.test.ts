@@ -328,10 +328,7 @@ describe('Go lint, complexity, hygiene, and documentation analysis', () => {
     await writeFile(join(dir, 'vendor', 'pkg', 'lib.go'), 'package pkg\nfunc X() {}\n');
     await writeFile(join(dir, '.env'), 'PORT=8080\n');
     await writeFile(join(dir, '.env.example'), 'PORT=8080\n');
-    await writeFile(
-      join(dir, 'README.md'),
-      '# Go API\n\nRun `go run .` and `go test ./...`.\n',
-    );
+    await writeFile(join(dir, 'README.md'), '# Go API\n\nRun `go run .` and `go test ./...`.\n');
 
     const secretToken = 'ghp_1234567890abcdef1234567890abcdef';
     await writeFile(
