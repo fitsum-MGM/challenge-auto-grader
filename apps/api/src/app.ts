@@ -3,6 +3,7 @@ import { hashPassword, signAccessToken, verifyPassword } from '@grader/auth';
 import {
   createSubmissionRepository,
   Prisma,
+  purgeExpiredSubmissions,
   type PrismaClient,
   type SubmissionStatus,
 } from '@grader/db';
@@ -89,6 +90,11 @@ export interface MetricsOptions {
   now?: () => Date;
 }
 
+export interface RetentionOptions {
+  retentionDays?: number;
+  purge?: typeof purgeExpiredSubmissions;
+}
+
 export interface CreateAppOptions {
   auth?: AuthDeps;
   webhook?: WebhookOptions;
@@ -96,6 +102,8 @@ export interface CreateAppOptions {
   submissionQueue?: SubmissionRegradeQueue;
   health?: HealthCheckDeps;
   metrics?: MetricsOptions;
+  corsOrigin?: string;
+  retention?: RetentionOptions;
 }
 
 const DEFAULT_SUBMISSION_LIMIT = 20;
@@ -176,6 +184,18 @@ function isBodyParserError(err: unknown, expectedType: string, expectedStatus: n
   );
 }
 
+function parseCorsOrigins(raw: string | undefined): Set<string> {
+  if (!raw) {
+    return new Set();
+  }
+  return new Set(
+    raw
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0 && origin !== '*'),
+  );
+}
+
 /**
  * Creates and configures the Express application.
  * No side effects — does not call listen().
@@ -199,6 +219,36 @@ export function createApp(options?: CreateAppOptions): express.Express {
       referrerPolicy: { policy: 'no-referrer' },
     }),
   );
+
+  const allowedCorsOrigins = parseCorsOrigins(options?.corsOrigin);
+  if (allowedCorsOrigins.size > 0) {
+    app.use((req, res, next) => {
+      const origin = req.headers.origin;
+      if (typeof origin !== 'string' || origin.length === 0) {
+        next();
+        return;
+      }
+
+      res.set('Vary', 'Origin');
+      if (allowedCorsOrigins.has(origin)) {
+        res.set('Access-Control-Allow-Origin', origin);
+        res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+        res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        if (req.method === 'OPTIONS') {
+          res.status(204).end();
+          return;
+        }
+        next();
+        return;
+      }
+
+      if (req.method === 'OPTIONS') {
+        res.status(403).json({ error: 'cors_origin_denied' });
+        return;
+      }
+      next();
+    });
+  }
 
   const trustProxy =
     options?.auth?.rateLimit?.trustProxy ?? options?.webhook?.rateLimit?.trustProxy ?? 0;
@@ -834,6 +884,47 @@ export function createApp(options?: CreateAppOptions): express.Express {
       requireAuth,
       requireRole,
     });
+
+    app.post('/admin/retention/run', requireAuth, requireRole('admin'), async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const actorUserId = req.user?.id ?? null;
+      const retentionDays = options.retention?.retentionDays ?? 90;
+      const purgeFn = options.retention?.purge ?? purgeExpiredSubmissions;
+
+      try {
+        const result = await purgeFn({
+          db: deps.db,
+          retentionDays,
+          actorUserId,
+        });
+        deps.logger.info(
+          {
+            userId: actorUserId,
+            retentionDays,
+            deletedSubmissions: result.deletedSubmissions,
+            deletedLogs: result.deletedLogs,
+            deletedCandidates: result.deletedCandidates,
+          },
+          'Admin retention purge completed',
+        );
+        res.status(200).json({
+          retentionDays,
+          deletedSubmissions: result.deletedSubmissions,
+          deletedLogs: result.deletedLogs,
+          deletedCandidates: result.deletedCandidates,
+          cutoffDate: result.cutoffDate.toISOString(),
+        });
+      } catch (err: unknown) {
+        deps.logger.error(
+          {
+            userId: actorUserId,
+            errorType: err instanceof Error ? err.name : 'Error',
+          },
+          'Admin retention purge failed',
+        );
+        res.status(500).json({ error: 'internal_error' });
+      }
+    });
   }
 
   // Final error-handling middleware: generic JSON only, never stack traces or request bodies.
@@ -845,7 +936,8 @@ export function createApp(options?: CreateAppOptions): express.Express {
       req.path === '/submissions' ||
       req.path.startsWith('/submissions/') ||
       req.path.startsWith('/similarity/') ||
-      req.path === '/challenges'
+      req.path === '/challenges' ||
+      req.path === '/admin/retention/run'
     ) {
       res.set('Cache-Control', 'no-store');
     }

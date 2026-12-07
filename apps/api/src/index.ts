@@ -67,6 +67,10 @@ const app = createApp({
     queue: submissionQueue,
     metricsToken: config.METRICS_TOKEN,
   },
+  corsOrigin: config.CORS_ORIGIN,
+  retention: {
+    retentionDays: config.DATA_RETENTION_DAYS,
+  },
 });
 
 const server = app.listen(config.PORT, () => {
