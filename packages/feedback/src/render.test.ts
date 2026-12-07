@@ -455,5 +455,28 @@ describe('renderFeedback', () => {
       expect(comment).not.toContain('<script>');
       expect(comment).not.toContain('82');
     });
+
+    it('renders flaky test stability row without leaking numeric total score', () => {
+      const score = makeScore();
+      const result = renderFeedback(
+        {
+          phase: 'completed',
+          score,
+          flakyRetry: {
+            flakyDetected: true,
+            initialPassed: 1,
+            initialTotal: 4,
+            retryPassed: 4,
+            retryTotal: 4,
+          },
+        },
+        { mode: 'summary' },
+      );
+
+      expect(result.comment).toContain(
+        '| Test stability: flaky test detected (initial 1 of 4, retry 4 of 4) |',
+      );
+      expect(result.comment).not.toContain('87.5');
+    });
   });
 });

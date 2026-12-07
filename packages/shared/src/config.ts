@@ -100,6 +100,18 @@ const workerConfigBaseSchema = z.object({
     .min(1, 'FEEDBACK_CONCURRENCY must be between 1 and 8')
     .max(8, 'FEEDBACK_CONCURRENCY must be between 1 and 8')
     .default(2),
+  STALE_RUN_THRESHOLD_MS: z.coerce
+    .number()
+    .int('STALE_RUN_THRESHOLD_MS must be an integer')
+    .min(1000, 'STALE_RUN_THRESHOLD_MS must be at least 1000')
+    .max(86_400_000, 'STALE_RUN_THRESHOLD_MS must be at most 86400000')
+    .default(15 * 60 * 1000),
+  STALE_SWEEP_INTERVAL_MS: z.coerce
+    .number()
+    .int('STALE_SWEEP_INTERVAL_MS must be an integer')
+    .min(1000, 'STALE_SWEEP_INTERVAL_MS must be at least 1000')
+    .max(3_600_000, 'STALE_SWEEP_INTERVAL_MS must be at most 3600000')
+    .default(60 * 1000),
 });
 
 const workerConfigSchema = workerConfigBaseSchema.superRefine((data, ctx) => {

@@ -4,9 +4,18 @@ import { FeedbackInputError, FeedbackRenderError } from './errors.js';
 
 export type FeedbackPhase = 'running' | 'completed' | 'not_evaluated';
 
+export interface FlakyRetryFeedbackInfo {
+  flakyDetected: boolean;
+  initialPassed: number;
+  initialTotal: number;
+  retryPassed: number;
+  retryTotal: number;
+}
+
 export interface FeedbackInput {
   phase: FeedbackPhase;
   score?: ScoreResult;
+  flakyRetry?: FlakyRetryFeedbackInfo;
 }
 
 export type FeedbackStatusState = 'pending' | 'success' | 'error';
@@ -133,7 +142,11 @@ function renderNotEvaluatedComment(): string {
   ].join('\n');
 }
 
-function renderCompletedComment(score: ScoreResult, mode: 'summary' | 'detailed'): string {
+function renderCompletedComment(
+  score: ScoreResult,
+  mode: 'summary' | 'detailed',
+  flakyRetry?: FlakyRetryFeedbackInfo,
+): string {
   const tests = score.categories.functional.details.tests;
 
   let requiredPassed = 0;
@@ -189,6 +202,24 @@ function renderCompletedComment(score: ScoreResult, mode: 'summary' | 'detailed'
     } else {
       lines.push('| Documentation: README with setup instructions |');
     }
+  }
+
+  if (
+    flakyRetry !== undefined &&
+    Number.isInteger(flakyRetry.initialPassed) &&
+    Number.isInteger(flakyRetry.initialTotal) &&
+    Number.isInteger(flakyRetry.retryPassed) &&
+    Number.isInteger(flakyRetry.retryTotal) &&
+    flakyRetry.initialPassed >= 0 &&
+    flakyRetry.initialTotal >= 0 &&
+    flakyRetry.retryPassed >= 0 &&
+    flakyRetry.retryTotal >= 0
+  ) {
+    lines.push(
+      flakyRetry.flakyDetected
+        ? `| Test stability: flaky test detected (initial ${flakyRetry.initialPassed} of ${flakyRetry.initialTotal}, retry ${flakyRetry.retryPassed} of ${flakyRetry.retryTotal}) |`
+        : `| Test stability: retried once (initial ${flakyRetry.initialPassed} of ${flakyRetry.initialTotal}, retry ${flakyRetry.retryPassed} of ${flakyRetry.retryTotal}) |`,
+    );
   }
 
   const findingMessages = collectFindingMessages(score);
@@ -257,6 +288,10 @@ function assertNoNumericTotalScore(commentBody: string, score: ScoreResult): voi
   const sanitized = commentBody
     .replace(/^\| Required checks: \d+ of \d+ \|$/gm, '')
     .replace(/^\| Recommended checks: \d+ of \d+ \|$/gm, '')
+    .replace(
+      /^\| Test stability: (?:flaky test detected|retried once) \(initial \d+ of \d+, retry \d+ of \d+\) \|$/gm,
+      '',
+    )
     .replace(/^- and \d+ more$/gm, '')
     .replace(VALID_CODE_SPAN_REGEX, '');
 
@@ -338,7 +373,7 @@ export function renderFeedback(input: FeedbackInput, config: FeedbackConfig): Fe
     if (input.phase === 'not_evaluated') {
       comment = renderNotEvaluatedComment();
     } else if (input.phase === 'completed' && input.score !== undefined) {
-      comment = renderCompletedComment(input.score, config.mode);
+      comment = renderCompletedComment(input.score, config.mode, input.flakyRetry);
     }
   }
 

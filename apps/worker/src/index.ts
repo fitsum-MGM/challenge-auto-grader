@@ -25,6 +25,7 @@ import type { SubmissionHandler } from './handler.js';
 import { processSubmission } from './process-submission.js';
 import { startReconcilerLoop } from './reconciler.js';
 import { createRunnerHandler } from './runner-handler.js';
+import { startStaleRunDetector } from './stale-run-detector.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -190,6 +191,16 @@ async function start(): Promise<void> {
     config.RECONCILE_INTERVAL_SECONDS * 1000,
   );
 
+  const staleRunDetector = startStaleRunDetector(
+    {
+      db,
+      queue,
+      logger,
+      thresholdMs: config.STALE_RUN_THRESHOLD_MS,
+    },
+    config.STALE_SWEEP_INTERVAL_MS,
+  );
+
   logger.info(
     {
       handler: config.WORKER_HANDLER,
@@ -215,6 +226,7 @@ async function start(): Promise<void> {
     logger.info({ signal }, 'Received shutdown signal, waiting for active jobs');
 
     reconcilerLoop.stop();
+    staleRunDetector.stop();
 
     const forceExitTimer = setTimeout(() => {
       logger.error({}, 'Graceful shutdown timed out, forcing exit');

@@ -607,6 +607,30 @@ describe('Reviewer submissions REST API', () => {
       expect(enqueue).not.toHaveBeenCalled();
     });
 
+    it('returns 409 when an active queued or running grading_runs record exists', async () => {
+      const enqueue = vi.fn(async () => {});
+      const app = buildApp({ enqueue });
+      const { token } = await seedUserAndToken('reviewer');
+
+      const { submission } = await seedSubmissionGraph({ status: 'completed', attempt: 1 });
+      await db.gradingRun.create({
+        data: {
+          submissionId: submission.id,
+          status: 'running',
+          attempt: 2,
+          startedAt: new Date(),
+        },
+      });
+
+      const res = await request(app)
+        .post(`/submissions/${submission.id}/regrade`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: 'already_in_progress' });
+      expect(enqueue).not.toHaveBeenCalled();
+    });
+
     it('rolls back DB changes and returns 500 if enqueueing fails', async () => {
       const enqueue = vi.fn(() => Promise.reject(new Error('Redis down')));
       const app = buildApp({ enqueue });

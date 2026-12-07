@@ -764,6 +764,17 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
             return { kind: 'already_in_progress' as const };
           }
 
+          const activeRun = await tx.gradingRun.findFirst({
+            where: {
+              submissionId,
+              status: { in: ['queued', 'running'] },
+            },
+            select: { id: true },
+          });
+          if (activeRun !== null) {
+            return { kind: 'already_in_progress' as const };
+          }
+
           const attemptAgg = await tx.gradingRun.aggregate({
             where: { submissionId },
             _max: { attempt: true },

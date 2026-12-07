@@ -4,7 +4,9 @@ import {
   renderFeedback,
   resolveFeedbackConfig,
   type FeedbackConfig,
+  type FeedbackInput,
   type FeedbackPhase,
+  type FlakyRetryFeedbackInfo,
 } from '@grader/feedback';
 import {
   GithubApiError,
@@ -92,6 +94,33 @@ function isFinalStatusState(state: string): boolean {
   return state === 'success' || state === 'error';
 }
 
+function extractFlakyRetry(quality: unknown): FlakyRetryFeedbackInfo | undefined {
+  if (typeof quality !== 'object' || quality === null || Array.isArray(quality)) {
+    return undefined;
+  }
+  const retryAttempt = (quality as { retryAttempt?: unknown }).retryAttempt;
+  if (typeof retryAttempt !== 'object' || retryAttempt === null || Array.isArray(retryAttempt)) {
+    return undefined;
+  }
+  const r = retryAttempt as Record<string, unknown>;
+  if (
+    typeof r.flakyDetected === 'boolean' &&
+    typeof r.initialPassed === 'number' &&
+    typeof r.initialTotal === 'number' &&
+    typeof r.retryPassed === 'number' &&
+    typeof r.retryTotal === 'number'
+  ) {
+    return {
+      flakyDetected: r.flakyDetected,
+      initialPassed: r.initialPassed,
+      initialTotal: r.initialTotal,
+      retryPassed: r.retryPassed,
+      retryTotal: r.retryTotal,
+    };
+  }
+  return undefined;
+}
+
 function mapSubmissionToPhase(
   submissionStatus: string,
   scoreBreakdown: unknown,
@@ -162,6 +191,7 @@ export async function syncFeedback(
           result: {
             select: {
               scoreBreakdown: true,
+              quality: true,
             },
           },
         },
@@ -224,7 +254,10 @@ export async function syncFeedback(
     return 'skipped';
   }
 
-  const rendered = renderFeedback(mappedPhase, feedbackConfig);
+  const flakyRetry = extractFlakyRetry(latestRun?.result?.quality);
+  const feedbackInput: FeedbackInput =
+    flakyRetry !== undefined ? { ...mappedPhase, flakyRetry } : mappedPhase;
+  const rendered = renderFeedback(feedbackInput, feedbackConfig);
   if (rendered.status === null) {
     return 'skipped';
   }
