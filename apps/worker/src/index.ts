@@ -26,6 +26,7 @@ import type { SubmissionHandler } from './handler.js';
 import { processSubmission } from './process-submission.js';
 import { startReconcilerLoop } from './reconciler.js';
 import { createRunnerHandler } from './runner-handler.js';
+import { startRetentionSweepLoop } from './retention-scheduler.js';
 import { startStaleRunDetector } from './stale-run-detector.js';
 
 const execFileAsync = promisify(execFile);
@@ -212,6 +213,15 @@ async function start(): Promise<void> {
     config.STALE_SWEEP_INTERVAL_MS,
   );
 
+  const retentionSweepLoop = startRetentionSweepLoop(
+    {
+      db,
+      logger,
+      retentionDays: config.DATA_RETENTION_DAYS,
+    },
+    config.RETENTION_SWEEP_INTERVAL_MS,
+  );
+
   const workerHeartbeat = startWorkerHeartbeatLoop({
     queue: queue.queue,
     logger,
@@ -243,6 +253,7 @@ async function start(): Promise<void> {
 
     reconcilerLoop.stop();
     staleRunDetector.stop();
+    retentionSweepLoop.stop();
     workerHeartbeat.stop();
 
     const forceExitTimer = setTimeout(() => {
