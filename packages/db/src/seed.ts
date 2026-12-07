@@ -5,6 +5,7 @@ export const LOCKED_PASSWORD_HASH = '!locked-no-login';
 
 export interface SeedOptions {
   reviewerPasswordHash?: string;
+  includeGoTasksApi?: boolean;
 }
 
 export interface SeedSummary {
@@ -68,10 +69,18 @@ const SAMPLE_CHALLENGES = [
   },
 ] as const;
 
+const GO_TASKS_API_CHALLENGE = {
+  name: 'Go Tasks API Challenge',
+  repo: 'example-org/go-tasks-api',
+  runnerType: 'go-api',
+  config: SAMPLE_CONFIG,
+} as const;
+
 /**
  * Idempotently seed sample challenges and a reviewer user.
  * When reviewerPasswordHash is provided, creates or updates the reviewer with that hash.
  * When omitted, creates the reviewer with the locked placeholder and leaves an existing hash intact.
+ * When includeGoTasksApi is true (or SEED_GO_TASKS_API=1), also seeds the go-tasks-api challenge.
  * Refuses to run when NODE_ENV is "production".
  */
 export async function runSeed(client: PrismaClient, options?: SeedOptions): Promise<SeedSummary> {
@@ -79,7 +88,13 @@ export async function runSeed(client: PrismaClient, options?: SeedOptions): Prom
     throw new Error('Refusing to run database seed when NODE_ENV is "production"');
   }
 
-  for (const challenge of SAMPLE_CHALLENGES) {
+  const includeGoTasksApi =
+    options?.includeGoTasksApi === true || process.env.SEED_GO_TASKS_API === '1';
+  const challengesToSeed = includeGoTasksApi
+    ? [...SAMPLE_CHALLENGES, GO_TASKS_API_CHALLENGE]
+    : [...SAMPLE_CHALLENGES];
+
+  for (const challenge of challengesToSeed) {
     await client.challenge.upsert({
       where: { repo: challenge.repo },
       update: {
