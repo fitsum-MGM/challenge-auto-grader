@@ -377,4 +377,36 @@ describe('loadWorkerConfig', () => {
       expect(message).not.toContain(secretCanary);
     }
   });
+
+  it('defaults DATA_RETENTION_DAYS to 90 and RETENTION_SWEEP_INTERVAL_MS to 24h', () => {
+    const workerConfig = loadWorkerConfig(validWorkerEnv);
+    expect(workerConfig.DATA_RETENTION_DAYS).toBe(90);
+    expect(workerConfig.RETENTION_SWEEP_INTERVAL_MS).toBe(24 * 60 * 60 * 1000);
+
+    for (const bad of ['0', '-1', '3651', '1.5', 'abc', '']) {
+      expect(() => loadWorkerConfig({ ...validWorkerEnv, DATA_RETENTION_DAYS: bad })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+});
+
+describe('retention and CORS API config', () => {
+  it('defaults DATA_RETENTION_DAYS to 90 and rejects wildcard CORS_ORIGIN in production', () => {
+    const config = loadConfig(validEnv);
+    expect(config.DATA_RETENTION_DAYS).toBe(90);
+    expect(config.CORS_ORIGIN).toBeUndefined();
+
+    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'production', CORS_ORIGIN: '*' })).toThrow(
+      ConfigError,
+    );
+
+    expect(
+      loadConfig({
+        ...validEnv,
+        NODE_ENV: 'production',
+        CORS_ORIGIN: 'https://dashboard.example.com',
+      }).CORS_ORIGIN,
+    ).toBe('https://dashboard.example.com');
+  });
 });
