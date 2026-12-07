@@ -6,7 +6,11 @@ import {
   type PrismaClient,
   type SubmissionStatus,
 } from '@grader/db';
-import type { SubmissionEnqueuer, SubmissionQueueStatsProvider } from '@grader/queue';
+import type {
+  SubmissionEnqueuer,
+  SubmissionQueueStatsProvider,
+  WebhookDeliveryReplayStore,
+} from '@grader/queue';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import helmet from 'helmet';
@@ -55,11 +59,19 @@ export interface SubmissionLimitOptions {
   windowSeconds: number;
 }
 
+export interface WebhookRateLimitOptions {
+  max?: number;
+  windowSeconds?: number;
+  trustProxy?: number;
+}
+
 export interface WebhookOptions {
   db: PrismaClient;
   secret: string;
   logger: AuthLogger;
   queue?: SubmissionEnqueuer;
+  replayStore?: WebhookDeliveryReplayStore;
+  rateLimit?: WebhookRateLimitOptions;
   submissionLimit?: SubmissionLimitOptions;
 }
 
@@ -188,11 +200,41 @@ export function createApp(options?: CreateAppOptions): express.Express {
     }),
   );
 
+  const trustProxy =
+    options?.auth?.rateLimit?.trustProxy ?? options?.webhook?.rateLimit?.trustProxy ?? 0;
+  app.set('trust proxy', trustProxy > 0 ? trustProxy : false);
+  // When TRUST_PROXY=0, Express intentionally ignores X-Forwarded-For; disable only
+  // xForwardedForHeader so untrusted clients sending that header do not trigger ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+  const rateLimitValidate = trustProxy === 0 ? { xForwardedForHeader: false } : undefined;
+
   if (options?.webhook) {
     const webhook = options.webhook;
     const submissionRepo = createSubmissionRepository(webhook.db);
+    const webhookMaxRequests = webhook.rateLimit?.max ?? 120;
+    const webhookWindowSeconds = webhook.rateLimit?.windowSeconds ?? 60;
+    const webhookLimiter = rateLimit({
+      windowMs: webhookWindowSeconds * 1000,
+      limit: webhookMaxRequests,
+      standardHeaders: false,
+      legacyHeaders: false,
+      keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+      validate: rateLimitValidate,
+      handler: (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        if (!res.getHeader('Retry-After')) {
+          res.set('Retry-After', String(webhookWindowSeconds));
+        }
+        webhook.logger.warn(
+          { clientIp: req.ip, outcome: 'rate_limited' },
+          'Webhook rate limit exceeded',
+        );
+        res.status(429).json({ error: 'too_many_requests' });
+      },
+    });
+
     app.post(
       '/webhooks/github',
+      webhookLimiter,
       express.raw({ type: () => true, limit: '1mb' }),
       async (req, res) => {
         res.set('Cache-Control', 'no-store');
@@ -208,6 +250,41 @@ export function createApp(options?: CreateAppOptions): express.Express {
           );
           res.status(401).json({ error: 'invalid_signature' });
           return;
+        }
+
+        if (webhook.replayStore) {
+          if (deliveryId === 'invalid') {
+            webhook.logger.info(
+              { deliveryId, outcome: 'invalid_delivery_id' },
+              'GitHub webhook rejected due to missing or invalid delivery ID',
+            );
+            res.status(400).json({ error: 'invalid_delivery_id' });
+            return;
+          }
+
+          let claimed: boolean;
+          try {
+            claimed = await webhook.replayStore.claimDelivery(deliveryId);
+          } catch (err: unknown) {
+            webhook.logger.error(
+              {
+                deliveryId,
+                errorType: err instanceof Error ? err.name : 'Error',
+              },
+              'Failed to check webhook delivery replay store',
+            );
+            res.status(500).json({ error: 'internal_error' });
+            return;
+          }
+
+          if (!claimed) {
+            webhook.logger.info(
+              { deliveryId, outcome: 'duplicate_delivery' },
+              'Duplicate GitHub webhook delivery ignored',
+            );
+            res.status(200).json({ status: 'duplicate_delivery' });
+            return;
+          }
         }
 
         if (!req.is('application/json')) {
@@ -522,9 +599,6 @@ export function createApp(options?: CreateAppOptions): express.Express {
     const maxAttempts = deps.rateLimit?.max ?? 10;
     const windowSeconds = deps.rateLimit?.windowSeconds ?? 900;
     const windowMs = windowSeconds * 1000;
-    const trustProxy = deps.rateLimit?.trustProxy ?? 0;
-
-    app.set('trust proxy', trustProxy > 0 ? trustProxy : false);
 
     const onRateLimited = (req: Request, res: Response): void => {
       res.set('Cache-Control', 'no-store');
@@ -534,10 +608,6 @@ export function createApp(options?: CreateAppOptions): express.Express {
       deps.logger.warn({ clientIp: req.ip, outcome: 'rate_limited' }, 'Login rate limit exceeded');
       res.status(429).json({ error: 'too_many_requests' });
     };
-
-    // When TRUST_PROXY=0, Express intentionally ignores X-Forwarded-For; disable only
-    // xForwardedForHeader so untrusted clients sending that header do not trigger ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
-    const rateLimitValidate = trustProxy === 0 ? { xForwardedForHeader: false } : undefined;
 
     const clientLoginLimiter = rateLimit({
       windowMs,
