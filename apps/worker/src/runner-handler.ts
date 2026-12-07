@@ -27,6 +27,7 @@ import {
 } from '@grader/scoring';
 import type { SubmissionFingerprintProfile } from '@grader/shared';
 import { generateFingerprints, isSupportedSourcePath, type SourceFile } from '@grader/similarity';
+import { summarizeFlakyAttempts } from './flaky-retry.js';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -477,6 +478,8 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         'Stored and scored runner output for grading run',
       );
 
+      const flakySummary = summarizeFlakyAttempts(attempts);
+
       return {
         outcome: 'completed',
         scored: {
@@ -493,12 +496,24 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
                   server: selected.server ?? null,
                   attempts: attempts.length,
                   selectedAttempt,
+                  ...(flakySummary !== undefined
+                    ? {
+                        flakyDetected: flakySummary.flakyDetected,
+                        retryAttempt: flakySummary,
+                      }
+                    : {}),
                 }
               : {
                   findings: selected.findings,
                   server: selected.server ?? null,
                   attempts: attempts.length,
                   selectedAttempt,
+                  ...(flakySummary !== undefined
+                    ? {
+                        flakyDetected: flakySummary.flakyDetected,
+                        retryAttempt: flakySummary,
+                      }
+                    : {}),
                 },
         },
       };

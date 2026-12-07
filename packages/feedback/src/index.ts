@@ -21,4 +21,5 @@ export {
   type FeedbackRenderResult,
   type FeedbackStatus,
   type FeedbackStatusState,
+  type FlakyRetryFeedbackInfo,
 } from './render.js';
