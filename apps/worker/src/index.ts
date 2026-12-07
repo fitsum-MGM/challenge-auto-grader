@@ -153,7 +153,15 @@ async function start(): Promise<void> {
           typeof data === 'object' && data !== null && !Array.isArray(data)
             ? (data as { submissionId?: unknown }).submissionId
             : undefined;
-        await syncFeedback({ db, github: githubWriteClient, logger }, submissionId);
+        await syncFeedback(
+          {
+            db,
+            github: githubWriteClient,
+            logger,
+            maxGithubRetries: config.MAX_GITHUB_RETRIES,
+          },
+          submissionId,
+        );
       },
     });
   }

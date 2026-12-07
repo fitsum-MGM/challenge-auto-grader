@@ -40,6 +40,7 @@ export interface SyncFeedbackDeps {
   github: GithubFeedbackClient;
   logger: SyncFeedbackLogger;
   enabled?: boolean;
+  maxGithubRetries?: number;
 }
 
 export type SyncFeedbackOutcome = 'posted' | 'unchanged' | 'skipped';
@@ -270,6 +271,8 @@ export async function syncFeedback(
   }
   const desiredStatus = rendered.status;
 
+  const maxRetries = deps.maxGithubRetries ?? 0;
+
   let didPost = false;
 
   try {
@@ -302,7 +305,7 @@ export async function syncFeedback(
               description: desiredStatus.description,
               context: STATUS_CONTEXT,
             }),
-          { logger: deps.logger, operation: 'createCommitStatus' },
+          { maxRetries, logger: deps.logger, operation: 'createCommitStatus' },
         );
 
         await deps.db.submissionStatusRecord.upsert({
@@ -356,7 +359,7 @@ export async function syncFeedback(
                     commentId: Number(existingComment.commentId),
                     body: commentBody,
                   }),
-                { logger: deps.logger, operation: 'updateIssueComment' },
+                { maxRetries, logger: deps.logger, operation: 'updateIssueComment' },
               );
               await deps.db.prComment.update({
                 where: { id: existingComment.id },
@@ -373,7 +376,7 @@ export async function syncFeedback(
                       issueNumber: submission.prNumber,
                       body: commentBody,
                     }),
-                  { logger: deps.logger, operation: 'createIssueComment' },
+                  { maxRetries, logger: deps.logger, operation: 'createIssueComment' },
                 );
                 await deps.db.prComment.update({
                   where: { id: existingComment.id },
@@ -393,7 +396,7 @@ export async function syncFeedback(
                 issueNumber: submission.prNumber,
                 body: commentBody,
               }),
-            { logger: deps.logger, operation: 'createIssueComment' },
+            { maxRetries, logger: deps.logger, operation: 'createIssueComment' },
           );
 
           try {

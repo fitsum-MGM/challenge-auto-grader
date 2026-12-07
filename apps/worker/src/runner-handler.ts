@@ -28,7 +28,7 @@ import {
 import type { SubmissionFingerprintProfile } from '@grader/shared';
 import { generateFingerprints, isSupportedSourcePath, type SourceFile } from '@grader/similarity';
 import { summarizeFlakyAttempts } from './flaky-retry.js';
-import { DEFAULT_MAX_GITHUB_RETRIES, withGitHubRetry } from './github-retry.js';
+import { withGitHubRetry } from './github-retry.js';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
 import {
   DEFAULT_MAX_REPO_SIZE_KB,
@@ -262,7 +262,7 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
     deps.checkRepositorySize ??
     (deps.fetchAndExtractSubmission === undefined ? checkRepositorySize : undefined);
   const maxRepoSizeKb = deps.maxRepoSizeKb ?? DEFAULT_MAX_REPO_SIZE_KB;
-  const maxGithubRetries = deps.maxGithubRetries ?? DEFAULT_MAX_GITHUB_RETRIES;
+  const maxGithubRetries = deps.maxGithubRetries ?? 0;
 
   return async ({ submissionId, runId, signal }): Promise<HandlerResult> => {
     if (!UUID_REGEX.test(submissionId) || !UUID_REGEX.test(runId)) {
