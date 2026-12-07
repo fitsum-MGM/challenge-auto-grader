@@ -29,6 +29,15 @@ describe('RunnerRegistry', () => {
     expect(registry.get('http-api')).toBe(runner);
   });
 
+  it('registers and resolves go-api runner', () => {
+    const registry = createRunnerRegistry();
+    const goRunner = makeStubRunner('go-api');
+    registry.register(goRunner);
+
+    expect(registry.has('go-api')).toBe(true);
+    expect(registry.get('go-api')).toBe(goRunner);
+  });
+
   it('throws DuplicateRunnerError on duplicate registration', () => {
     const registry = createRunnerRegistry();
     registry.register(makeStubRunner('http-api'));

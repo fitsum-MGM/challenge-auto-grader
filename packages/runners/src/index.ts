@@ -61,3 +61,28 @@ export {
 } from './registry.js';
 export { createNodeCrudRunner, type CreateNodeCrudRunnerOptions } from './node-crud/index.js';
 export { analyzeNodeCrudWorkspace } from './node-crud/analyze.js';
+export {
+  GO_API_DEFAULT_IMAGE,
+  GO_API_DEFAULT_INSTALL_LIMITS,
+  GO_API_DEFAULT_TEST_LIMITS,
+  createGoApiRunner,
+  type CreateGoApiRunnerOptions,
+  type GoApiRunner,
+  type GoInstallResult,
+  type GoTestRunResult,
+  type InjectedTestFile,
+} from './go-api/index.js';
+export {
+  analyzeGoApiWorkspace,
+  measureGoCyclomaticComplexity,
+  parseGoVetOutput,
+  parseGofmtOutput,
+  type AnalyzeGoApiOptions,
+} from './go-api/analyze.js';
+export {
+  parseGoTestJson,
+  toHarnessReport,
+  type GoParsedTestCase,
+  type GoTestJsonEvent,
+  type GoTestParseResult,
+} from './go-api/go-test-parser.js';

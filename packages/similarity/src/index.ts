@@ -5,7 +5,13 @@ export {
   type FilterSourceFilesOptions,
   type SourceFile,
 } from './files.js';
-export { normalizeSource, tokenizeSource, type Token } from './tokenizer.js';
+export {
+  normalizeSource,
+  tokenizeSource,
+  type SourceLanguage,
+  type Token,
+  type TokenizeOptions,
+} from './tokenizer.js';
 export {
   DEFAULT_KGRAM_SIZE,
   DEFAULT_WINDOW_SIZE,

@@ -16,7 +16,7 @@ import {
   type FeedbackQueue,
   type FeedbackWorker,
 } from '@grader/queue';
-import { createNodeCrudRunner, createRunnerRegistry } from '@grader/runners';
+import { createGoApiRunner, createNodeCrudRunner, createRunnerRegistry } from '@grader/runners';
 import { buildDockerEnv, createSandboxRunner } from '@grader/sandbox';
 import { ConfigError, createLogger, loadWorkerConfig } from '@grader/shared';
 import { createDemoHandler } from './demo-handler.js';
@@ -96,6 +96,11 @@ async function buildHandler(): Promise<SubmissionHandler> {
       harnessImage: config.NODE_CRUD_HARNESS_IMAGE,
       expectedPort: 3000,
       templateDependencies: ['express'],
+    }),
+  );
+  registry.register(
+    createGoApiRunner({
+      sandbox,
     }),
   );
 

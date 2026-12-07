@@ -14,10 +14,12 @@ const SUPPORTED_EXTENSIONS = new Set([
   '.cts',
   '.jsx',
   '.tsx',
+  '.go',
 ]);
 
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
+  'vendor',
   'dist',
   'build',
   'coverage',
@@ -27,6 +29,7 @@ const IGNORED_DIRECTORIES = new Set([
   '__tests__',
   'test',
   'tests',
+  'testdata',
 ]);
 
 const IGNORED_FILENAMES = new Set([
@@ -34,6 +37,8 @@ const IGNORED_FILENAMES = new Set([
   'yarn.lock',
   'pnpm-lock.yaml',
   'npm-shrinkwrap.json',
+  'go.mod',
+  'go.sum',
 ]);
 
 function normalizePath(rawPath: string): string {
@@ -73,7 +78,12 @@ export function isSupportedSourcePath(rawPath: string): boolean {
   }
 
   const lowerName = filename.toLowerCase();
-  if (lowerName.endsWith('.d.ts') || lowerName.includes('.test.') || lowerName.includes('.spec.')) {
+  if (
+    lowerName.endsWith('.d.ts') ||
+    lowerName.endsWith('_test.go') ||
+    lowerName.includes('.test.') ||
+    lowerName.includes('.spec.')
+  ) {
     return false;
   }
 
