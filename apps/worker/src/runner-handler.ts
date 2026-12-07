@@ -28,7 +28,15 @@ import {
 import type { SubmissionFingerprintProfile } from '@grader/shared';
 import { generateFingerprints, isSupportedSourcePath, type SourceFile } from '@grader/similarity';
 import { summarizeFlakyAttempts } from './flaky-retry.js';
+import { DEFAULT_MAX_GITHUB_RETRIES, withGitHubRetry } from './github-retry.js';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
+import {
+  DEFAULT_MAX_REPO_SIZE_KB,
+  RepoTooLargeError,
+  checkRepositorySize,
+  type CheckRepositorySizeOptions,
+  type CheckRepositorySizeResult,
+} from './repo-size-guard.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMIT_SHA_REGEX = /^[0-9a-f]{40}$/;
@@ -107,6 +115,10 @@ export type SubmissionFetcher = (
   options: FetchAndExtractSubmissionOptions,
 ) => Promise<ExtractedSubmissionWorkspace>;
 
+export type RepoSizeChecker = (
+  options: CheckRepositorySizeOptions,
+) => Promise<CheckRepositorySizeResult>;
+
 export interface CreateRunnerHandlerDeps {
   db: PrismaClient;
   registry: RunnerRegistry;
@@ -114,6 +126,9 @@ export interface CreateRunnerHandlerDeps {
   sandboxRoot: string;
   logger: RunnerHandlerLogger;
   fetchAndExtractSubmission?: SubmissionFetcher;
+  checkRepositorySize?: RepoSizeChecker;
+  maxRepoSizeKb?: number;
+  maxGithubRetries?: number;
 }
 
 function parseValidRepo(repo: string): { owner: string; repoName: string } | null {
@@ -243,6 +258,11 @@ function selectAttemptIndex(attempts: readonly RunnerResult[], config: ScoringCo
  */
 export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHandler {
   const fetchSubmission = deps.fetchAndExtractSubmission ?? fetchAndExtractSubmission;
+  const repoSizeChecker =
+    deps.checkRepositorySize ??
+    (deps.fetchAndExtractSubmission === undefined ? checkRepositorySize : undefined);
+  const maxRepoSizeKb = deps.maxRepoSizeKb ?? DEFAULT_MAX_REPO_SIZE_KB;
+  const maxGithubRetries = deps.maxGithubRetries ?? DEFAULT_MAX_GITHUB_RETRIES;
 
   return async ({ submissionId, runId, signal }): Promise<HandlerResult> => {
     if (!UUID_REGEX.test(submissionId) || !UUID_REGEX.test(runId)) {
@@ -303,9 +323,13 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
     try {
       let installationId: number;
       try {
-        installationId = await deps.github.getRepositoryInstallationId(
-          parsedRepo.owner,
-          parsedRepo.repoName,
+        installationId = await withGitHubRetry(
+          () => deps.github.getRepositoryInstallationId(parsedRepo.owner, parsedRepo.repoName),
+          {
+            maxRetries: maxGithubRetries,
+            logger: deps.logger,
+            operation: 'getRepositoryInstallationId',
+          },
         );
       } catch (err: unknown) {
         if (err instanceof GitHubAuthError && err.code === 'invalid_input') {
@@ -314,15 +338,56 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         throw new TransientHandlerError('GitHub installation lookup failed');
       }
 
+      if (repoSizeChecker !== undefined) {
+        try {
+          await repoSizeChecker({
+            owner: parsedRepo.owner,
+            repoName: parsedRepo.repoName,
+            installationId,
+            tokenProvider: deps.github,
+            maxRepoSizeKb,
+            maxRetries: maxGithubRetries,
+            logger: deps.logger,
+          });
+        } catch (err: unknown) {
+          if (err instanceof RepoTooLargeError) {
+            deps.logger.warn(
+              {
+                submissionId,
+                runId,
+                repo: submission.challenge.repo,
+                sizeKb: err.sizeKb,
+                maxRepoSizeKb: err.maxRepoSizeKb,
+                failureReason: 'repo_too_large',
+              },
+              'Rejected submission exceeding repository size limit',
+            );
+            return { outcome: 'failed', failureReason: 'repo_too_large' };
+          }
+          if (err instanceof GitHubAuthError && err.code === 'invalid_input') {
+            return { outcome: 'error', failureReason: 'invalid_submission' };
+          }
+          throw new TransientHandlerError('Repository size check failed');
+        }
+      }
+
       try {
-        extracted = await fetchSubmission({
-          repo: submission.challenge.repo,
-          commitSha: submission.commitSha,
-          installationId,
-          sandboxRoot: workspaceDir,
-          tokenProvider: deps.github,
-          logger: deps.logger,
-        });
+        extracted = await withGitHubRetry(
+          () =>
+            fetchSubmission({
+              repo: submission.challenge.repo,
+              commitSha: submission.commitSha,
+              installationId,
+              sandboxRoot: workspaceDir,
+              tokenProvider: deps.github,
+              logger: deps.logger,
+            }),
+          {
+            maxRetries: maxGithubRetries,
+            logger: deps.logger,
+            operation: 'fetchSubmission',
+          },
+        );
       } catch (err: unknown) {
         if (err instanceof SubmissionArchiveError) {
           return { outcome: 'failed', failureReason: 'archive_rejected' };

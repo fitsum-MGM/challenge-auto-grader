@@ -222,6 +222,16 @@ describe('renderFeedback', () => {
         ].join('\n'),
       );
     });
+
+    it('renders polite size-limit message when failureReason is repo_too_large', () => {
+      const result = renderFeedback(
+        { phase: 'not_evaluated', failureReason: 'repo_too_large' },
+        { mode: 'summary' },
+      );
+      expect(result.comment).toContain(
+        'This repository exceeds the maximum allowed size limit for automated grading.',
+      );
+    });
   });
 
   describe('findings and notes mapping', () => {

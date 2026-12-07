@@ -16,6 +16,7 @@ export interface FeedbackInput {
   phase: FeedbackPhase;
   score?: ScoreResult;
   flakyRetry?: FlakyRetryFeedbackInfo;
+  failureReason?: string | null;
 }
 
 export type FeedbackStatusState = 'pending' | 'success' | 'error';
@@ -133,7 +134,15 @@ function collectFindingMessages(score: ScoreResult): string[] {
   return messages;
 }
 
-function renderNotEvaluatedComment(): string {
+function renderNotEvaluatedComment(failureReason?: string | null): string {
+  if (failureReason === 'repo_too_large') {
+    return [
+      COMMENT_MARKER,
+      '**Automated review**',
+      '',
+      'This repository exceeds the maximum allowed size limit for automated grading. Please remove large binaries or committed dependencies and push a new commit.',
+    ].join('\n');
+  }
   return [
     COMMENT_MARKER,
     '**Automated review**',
@@ -371,7 +380,7 @@ export function renderFeedback(input: FeedbackInput, config: FeedbackConfig): Fe
   let comment: string | null = null;
   if (config.mode !== 'status_only' && input.phase !== 'running') {
     if (input.phase === 'not_evaluated') {
-      comment = renderNotEvaluatedComment();
+      comment = renderNotEvaluatedComment(input.failureReason);
     } else if (input.phase === 'completed' && input.score !== undefined) {
       comment = renderCompletedComment(input.score, config.mode, input.flakyRetry);
     }

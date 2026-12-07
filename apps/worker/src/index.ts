@@ -111,6 +111,8 @@ async function buildHandler(): Promise<SubmissionHandler> {
     github,
     sandboxRoot: config.SANDBOX_ROOT!,
     logger,
+    maxRepoSizeKb: config.MAX_REPO_SIZE_KB,
+    maxGithubRetries: config.MAX_GITHUB_RETRIES,
   });
 }
 

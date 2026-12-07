@@ -112,6 +112,18 @@ const workerConfigBaseSchema = z.object({
     .min(1000, 'STALE_SWEEP_INTERVAL_MS must be at least 1000')
     .max(3_600_000, 'STALE_SWEEP_INTERVAL_MS must be at most 3600000')
     .default(60 * 1000),
+  MAX_REPO_SIZE_KB: z.coerce
+    .number()
+    .int('MAX_REPO_SIZE_KB must be an integer')
+    .min(1, 'MAX_REPO_SIZE_KB must be at least 1')
+    .max(1_048_576, 'MAX_REPO_SIZE_KB must be at most 1048576')
+    .default(51_200),
+  MAX_GITHUB_RETRIES: z.coerce
+    .number()
+    .int('MAX_GITHUB_RETRIES must be an integer')
+    .min(0, 'MAX_GITHUB_RETRIES must be between 0 and 10')
+    .max(10, 'MAX_GITHUB_RETRIES must be between 0 and 10')
+    .default(4),
 });
 
 const workerConfigSchema = workerConfigBaseSchema.superRefine((data, ctx) => {

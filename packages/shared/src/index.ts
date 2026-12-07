@@ -1,4 +1,12 @@
 export {
+  FAILURE_REASONS,
+  FAILURE_REASON_DESCRIPTIONS,
+  describeFailureReason,
+  isFailureReason,
+  type FailureReason,
+  type FailureReasonInfo,
+} from './failure-taxonomy.js';
+export {
   ConfigError,
   loadConfig,
   loadWorkerConfig,
