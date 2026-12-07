@@ -77,7 +77,7 @@ describe.runIf(process.env.RUN_DOCKER_TESTS === '1')(
     let hostCanaryPath: string;
     let runner: SandboxRunner;
 
-    beforeAll(() => {
+    beforeAll(async () => {
       rootDir = mkdtempSync(join(tmpdir(), 'sandbox-adv-root-'));
       workspaceDir = mkdtempSync(join(rootDir, 'ws-'));
       outsideDir = mkdtempSync(join(tmpdir(), 'sandbox-adv-outside-'));
@@ -86,7 +86,8 @@ describe.runIf(process.env.RUN_DOCKER_TESTS === '1')(
 
       process.env.SANDBOX_ADV_CANARY_SECRET = 'must-not-leak-into-sandbox';
       runner = createSandboxRunner({ root: rootDir });
-    });
+      await runner.verifySupport();
+    }, 20_000);
 
     afterEach(async () => {
       const { stdout } = await execFileAsync('docker', [
