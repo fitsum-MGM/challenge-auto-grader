@@ -52,9 +52,26 @@ const configSchema = z.object({
     .max(1000, 'SUBMISSION_LIMIT_PER_HOUR must be between 1 and 1000')
     .default(20),
   METRICS_TOKEN: z.string().min(16, 'METRICS_TOKEN must be at least 16 characters').optional(),
+  DATA_RETENTION_DAYS: z.coerce
+    .number()
+    .int('DATA_RETENTION_DAYS must be an integer')
+    .min(1, 'DATA_RETENTION_DAYS must be between 1 and 3650')
+    .max(3650, 'DATA_RETENTION_DAYS must be between 1 and 3650')
+    .default(90),
+  CORS_ORIGIN: z.string().trim().min(1, 'CORS_ORIGIN must not be empty').optional(),
 });
 
-export type Config = z.infer<typeof configSchema>;
+const apiConfigSchema = configSchema.superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production' && data.CORS_ORIGIN === '*') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CORS_ORIGIN'],
+      message: 'CORS_ORIGIN cannot be "*" in production',
+    });
+  }
+});
+
+export type Config = z.infer<typeof apiConfigSchema>;
 
 const workerConfigBaseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -125,6 +142,18 @@ const workerConfigBaseSchema = z.object({
     .min(0, 'MAX_GITHUB_RETRIES must be between 0 and 10')
     .max(10, 'MAX_GITHUB_RETRIES must be between 0 and 10')
     .default(4),
+  DATA_RETENTION_DAYS: z.coerce
+    .number()
+    .int('DATA_RETENTION_DAYS must be an integer')
+    .min(1, 'DATA_RETENTION_DAYS must be between 1 and 3650')
+    .max(3650, 'DATA_RETENTION_DAYS must be between 1 and 3650')
+    .default(90),
+  RETENTION_SWEEP_INTERVAL_MS: z.coerce
+    .number()
+    .int('RETENTION_SWEEP_INTERVAL_MS must be an integer')
+    .min(1000, 'RETENTION_SWEEP_INTERVAL_MS must be between 1000 and 604800000')
+    .max(604_800_000, 'RETENTION_SWEEP_INTERVAL_MS must be between 1000 and 604800000')
+    .default(24 * 60 * 60 * 1000),
 });
 
 const workerConfigSchema = workerConfigBaseSchema.superRefine((data, ctx) => {
@@ -194,7 +223,7 @@ function parseWithSchema<T>(schema: z.ZodType<T>, env: Record<string, string | u
  * Pure function — does not read process.env itself.
  */
 export function loadConfig(env: Record<string, string | undefined>): Config {
-  return parseWithSchema(configSchema, env);
+  return parseWithSchema(apiConfigSchema, env);
 }
 
 /**

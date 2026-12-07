@@ -3,6 +3,7 @@ import { PrismaClient } from './generated/prisma/client.js';
 
 export * from './generated/prisma/client.js';
 export * from './errors.js';
+export * from './retention.js';
 export * from './seed.js';
 export * from './status-transitions.js';
 export * from './submission-repository.js';
