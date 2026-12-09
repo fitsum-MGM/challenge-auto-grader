@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@grader/sandbox": "*",
+    "eslint": "^10.16.0",
+    "typescript-eslint": "^8.75.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

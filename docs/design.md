@@ -20,17 +20,6 @@ Problems this likely causes:
 - Copying between forks of the same task is hard to notice.
 - Running unknown code on a reviewer's own machine is a security risk.
 
-### Assumptions to verify with the team
-
-| #   | Assumption                                                            | How to verify                                                          |
-| --- | --------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| A1  | Manual review of challenge submissions is a real cost for the team    | Ask reviewers how many submissions they handle and how long each takes |
-| A2  | The challenge repositories are still in active use                    | Ask the team lead                                                      |
-| A3  | I am allowed to use the challenge repositories and create sample data | Ask my manager                                                         |
-| A4  | A separate machine or VM can be used to run untrusted code            | Ask the team lead or DevOps                                            |
-
-If A1 or A2 turns out to be false, the project should be re-scoped (see Open questions).
-
 ## 3. Goals and non-goals
 
 ### Goals
@@ -340,7 +329,7 @@ CI runs lint, type checks, unit and integration tests on every pull request. The
 | Dashboard     | Next.js                | React with Vite                             | Already used on the team; server rendering and routing included            |
 | CI            | GitHub Actions         | Other CI services                           | Repositories already live on GitHub                                        |
 
-Each row with a real trade-off gets an ADR (section 22).
+Each row with a real trade-off gets an ADR (section 20).
 
 ## 19. Delivery plan
 
@@ -365,29 +354,7 @@ Each row with a real trade-off gets an ADR (section 22).
 
 The first demonstrable milestone is the end of phase 9: open a pull request and receive a graded report.
 
-## 20. Risks and mitigations
-
-| Risk                                                      | Impact               | Mitigation                                                                       |
-| --------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------- |
-| The team does not actually need this                      | Wasted effort        | Verify assumptions A1 and A2 before building much                                |
-| Sandbox escape                                            | High                 | Dedicated worker VM, hardening, documented residual risk, adversarial test suite |
-| Scope too large for one developer                         | Delays               | Strict phase order; the demo exists after phase 9                                |
-| Scores seen as unfair                                     | Reputation and trust | Explainable breakdown, advisory label, human override                            |
-| Candidate privacy concerns                                | Legal and trust      | Data minimization, retention limit, access control                               |
-| Test suite does not match the real challenge requirements | Wrong scores         | Derive tests from the challenge README and have a challenge author review them   |
-| Dependency installs fail in the sandbox                   | False failures       | Pre-built base images, package mirror, clear environment-failure status          |
-
-## 21. Open questions
-
-1. Is manual review of challenge submissions currently a pain point? How many submissions per month?
-2. Which challenges are active and worth supporting first?
-3. Where can workers run safely (a dedicated VM)?
-4. Who owns the official test suites for each challenge?
-5. What data about candidates may be stored, and for how long?
-6. Should results be visible to candidates, or only to reviewers?
-7. Should the grader integrate with the existing applicant tracking system later?
-
-## 22. Decision records to write
+## 20. Decision records to write
 
 - ADR-001: Monorepo with npm workspaces
 - ADR-002: Docker as the sandbox, and the stronger isolation we deferred
