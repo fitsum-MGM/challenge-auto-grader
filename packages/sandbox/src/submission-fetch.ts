@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   SubmissionArchiveError,
@@ -191,6 +191,8 @@ export async function fetchAndExtractSubmission(
     );
 
     workspaceDir = mkdtempSync(join(realRoot, 'sub-'));
+    // mkdtempSync creates 0700; sandbox containers run as 65534:65534 and need read/execute access.
+    chmodSync(workspaceDir, 0o755);
     const { entryCount, totalBytes } = extractTarGzSafely(archiveBuffer, workspaceDir, {
       limits,
       stripComponents: 1,

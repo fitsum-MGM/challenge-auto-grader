@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -343,5 +343,30 @@ describe('fetchAndExtractSubmission and extractTarGzSafely', () => {
     expect((caughtError as Error).message).not.toContain(secretToken);
     expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(secretToken);
     expect(readdirSync(sandboxRoot)).toEqual([]);
+  });
+
+  it('sets 0755 permissions on the extracted workspace directory for non-root sandbox users', async () => {
+    const { provider } = makeMockTokenProvider('ghs_token');
+    const tarBuffer = buildTarGz([
+      { name: 'acme-repo-123/index.js', content: 'console.log(1);\n' },
+    ]);
+    const fetchMock = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(new Response(new Uint8Array(tarBuffer), { status: 200 })),
+    );
+
+    const extracted = await fetchAndExtractSubmission({
+      repo: 'acme/repo',
+      commitSha: 'f'.repeat(40),
+      installationId: 11,
+      sandboxRoot,
+      tokenProvider: provider,
+      fetch: fetchMock,
+    });
+
+    try {
+      expect(statSync(extracted.workspaceDir).mode & 0o777).toBe(0o755);
+    } finally {
+      extracted.cleanup();
+    }
   });
 });
