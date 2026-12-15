@@ -23,6 +23,7 @@ import { ConfigError, createLogger, loadWorkerConfig } from '@grader/shared';
 import { createDemoHandler } from './demo-handler.js';
 import { syncFeedback } from './feedback-sync.js';
 import type { SubmissionHandler } from './handler.js';
+import { stageHarnessDir } from './harness-staging.js';
 import { processSubmission } from './process-submission.js';
 import { startReconcilerLoop } from './reconciler.js';
 import { createRunnerHandler } from './runner-handler.js';
@@ -85,10 +86,11 @@ async function buildHandler(): Promise<SubmissionHandler> {
     resolve(__dirname, '../../../challenges/node-crud/harness'),
     resolve(__dirname, '../../challenges/node-crud/harness'),
   ];
-  const harnessDir = candidates.find((p) => existsSync(p));
-  if (!harnessDir) {
+  const harnessSourceDir = candidates.find((p) => existsSync(p));
+  if (!harnessSourceDir) {
     throw new Error('Unable to locate challenges/node-crud/harness directory');
   }
+  const harnessDir = stageHarnessDir(harnessSourceDir, config.SANDBOX_ROOT!, 'node-crud');
 
   const registry = createRunnerRegistry();
   registry.register(
