@@ -4,7 +4,19 @@ Automatically evaluates candidate submissions to coding challenges:
 
 `GitHub webhook -> Redis/BullMQ queue -> sandboxed Docker run -> tests & static analysis -> explainable advisory score -> PR feedback & reviewer dashboard`
 
-See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records (ADR-001 through ADR-013) and [docs/runbook.md](docs/runbook.md) for production operations.
+See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records and [docs/runbook.md](docs/runbook.md) for production operations.
+
+## Documentation
+
+- [System Design](docs/design.md) — end-to-end architecture and component responsibilities
+- [Data Model](docs/data-model.md) — PostgreSQL and Prisma schema
+- [Docker Sandbox](docs/sandbox.md) — container isolation, resource limits, and two-phase execution
+- [Node CRUD Runner](docs/runners/node-crud.md) — `node-crud` challenge runner specification
+- [Scoring Model](docs/scoring.md) — deterministic integer scoring and advisory adjustments
+- [PR Feedback Sync](docs/feedback.md) — GitHub commit status and PR comment delivery
+- [GitHub Setup](docs/github-setup.md) — configuring a GitHub App and live webhooks
+- [Operations Runbook](docs/runbook.md) — deployment, monitoring, and recovery procedures
+- [Architecture Decision Records](docs/adr/README.md) — ADR-001 through ADR-013 (excluding ADR-009)
 
 ## Architecture Overview
 
@@ -28,11 +40,13 @@ See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records (
 cp .env.example .env
 ```
 
-2. Build and start PostgreSQL, Redis, API, worker, and dashboard:
+2. Build and start PostgreSQL, Redis, API, worker, and dashboard (`3000` API, `3001` dashboard, `5433` Postgres, `6380` Redis):
 
 ```bash
 docker compose up --build -d
 ```
+
+> **Note:** Docker Compose runs the worker in `WORKER_HANDLER=demo` mode by default. To execute real `node-crud` submissions in `runner` mode on a dedicated host, also build the dependency image with `npm run challenge:build:node-crud`.
 
 3. Apply database migrations and seed sample challenges + reviewer user:
 
@@ -77,7 +91,8 @@ All configuration is validated at startup via `@grader/shared` (`loadConfig` / `
 | `TEST_DATABASE_URL`                                                  | Tests                  | Test database URL; must end in `_test`.                                                                  |
 | `REDIS_PORT`, `REDIS_URL`                                            | Compose / API / Worker | Redis connection URL (`redis://127.0.0.1:6380`).                                                         |
 | `TEST_REDIS_URL`                                                     | Tests                  | Test Redis URL; must use DB index `/15`.                                                                 |
-| `PORT`, `DASHBOARD_PORT`, `API_BASE_URL`                             | API / Dashboard        | HTTP listen ports (`3000` API, `3001` dashboard).                                                        |
+| `PORT`, `DASHBOARD_PORT`, `API_BASE_URL`                             | API / Dashboard        | HTTP listen ports (`3000` API, `3001` dashboard) and API base URL used by the dashboard.                 |
+| `COOKIE_SECURE`                                                      | Dashboard              | Sets the `Secure` cookie flag (`false` in Compose for local HTTP; defaults to `true` in production).     |
 | `LOG_LEVEL`                                                          | API / Worker           | Pino log level (`fatal`..`silent`, default `info`).                                                      |
 | `JWT_SECRET`, `JWT_TTL_SECONDS`                                      | API                    | HS256 JWT signing secret (`>= 32` chars) and TTL (`60..86400`, default `900`).                           |
 | `GITHUB_WEBHOOK_SECRET`                                              | API                    | HMAC-SHA256 webhook verification secret (`>= 32` chars).                                                 |
@@ -125,13 +140,14 @@ All configuration is validated at startup via `@grader/shared` (`loadConfig` / `
 2. **Export and register the runner** in [packages/runners/src/index.ts](packages/runners/src/index.ts) and register an instance on `createRunnerRegistry()` in [apps/worker/src/index.ts](apps/worker/src/index.ts).
 3. **Add unit and Docker tests** (`*.test.ts` and `*.docker.test.ts`) next to the runner, and seed the new `runnerType` in [packages/db/src/seed.ts](packages/db/src/seed.ts).
 
-## Testing
+## Testing & Verification
 
 ```bash
 # Lint, format, typecheck, and build
 npm run lint
 npm run format:check
 npm run typecheck
+npm run build
 
 # Unit & DB/Redis integration tests
 TEST_DATABASE_URL="postgresql://grader:changeme_local_dev_only@127.0.0.1:5433/grader_test" \
