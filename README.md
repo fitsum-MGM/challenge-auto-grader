@@ -24,6 +24,7 @@ See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records a
 - **`apps/worker`**: BullMQ worker processing grading jobs (`demo` or `runner` mode), PR feedback sync, stale-run recovery, reconciler sweeps,## License
 
 Licensed under the [Apache License 2.0](LICENSE). and periodic data retention cleanup.
+
 - **`apps/dashboard`**: Next.js reviewer dashboard for inspecting submissions, score breakdowns, raw logs, similarity flags, and recording manual adjustments.
 - **`packages/*`**: Shared libraries (`shared`, `auth`, `db`, `queue`, `sandbox`, `runners`, `scoring`, `feedback`, `similarity`, `github`).
 
