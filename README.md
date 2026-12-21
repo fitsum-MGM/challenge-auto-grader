@@ -21,7 +21,10 @@ See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records a
 ## Architecture Overview
 
 - **`apps/api`**: Express HTTP API for GitHub webhook intake (`POST /webhooks/github`), JWT authentication (`POST /auth/login`), reviewer endpoints (`/submissions`, `/results`, `/similarity`), admin retention purge (`POST /admin/retention/run`), `/health`, and `/metrics`.
-- **`apps/worker`**: BullMQ worker processing grading jobs (`demo` or `runner` mode), PR feedback sync, stale-run recovery, reconciler sweeps, and periodic data retention cleanup.
+- **`apps/worker`**: BullMQ worker processing grading jobs (`demo` or `runner` mode), PR feedback sync, stale-run recovery, reconciler sweeps,## License
+
+Licensed under the [Apache License 2.0](LICENSE). and periodic data retention cleanup.
+
 - **`apps/dashboard`**: Next.js reviewer dashboard for inspecting submissions, score breakdowns, raw logs, similarity flags, and recording manual adjustments.
 - **`packages/*`**: Shared libraries (`shared`, `auth`, `db`, `queue`, `sandbox`, `runners`, `scoring`, `feedback`, `similarity`, `github`).
 
@@ -163,3 +166,7 @@ RUN_DOCKER_TESTS=1 npx vitest run tests/security/sandbox-adversarial.test.ts
 
 - See [docs/scoring.md](docs/scoring.md) for the deterministic scoring model and [docs/feedback.md](docs/feedback.md) for GitHub PR feedback sync.
 - Stored scores are **advisory** (`advisory: true`) to support human review and are never used as an automatic pass/fail gate without reviewer inspection.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
