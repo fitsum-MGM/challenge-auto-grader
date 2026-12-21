@@ -22,5 +22,6 @@
       "source": "./src/index.ts",
       "default": "./dist/index.js"
     }
-  }
+  },
+  "license": "Apache-2.0"
 }

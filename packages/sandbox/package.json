@@ -9,7 +9,6 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {},
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.0.0",
@@ -20,5 +19,6 @@
       "source": "./src/index.ts",
       "default": "./dist/index.js"
     }
-  }
+  },
+  "license": "Apache-2.0"
 }
