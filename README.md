@@ -1,5 +1,7 @@
 # Challenge Auto-Grader
 
+> **Status: early release (v0.1).** Not yet independently security-reviewed. The default `demo` mode does not execute submitted code.
+
 Automatically evaluates candidate submissions to coding challenges:
 
 `GitHub webhook -> Redis/BullMQ queue -> sandboxed Docker run -> tests & static analysis -> explainable advisory score -> PR feedback & reviewer dashboard`
@@ -21,10 +23,7 @@ See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records a
 ## Architecture Overview
 
 - **`apps/api`**: Express HTTP API for GitHub webhook intake (`POST /webhooks/github`), JWT authentication (`POST /auth/login`), reviewer endpoints (`/submissions`, `/results`, `/similarity`), admin retention purge (`POST /admin/retention/run`), `/health`, and `/metrics`.
-- **`apps/worker`**: BullMQ worker processing grading jobs (`demo` or `runner` mode), PR feedback sync, stale-run recovery, reconciler sweeps,## License
-
-Licensed under the [Apache License 2.0](LICENSE). and periodic data retention cleanup.
-
+- **`apps/worker`**: BullMQ worker processing grading jobs (`demo` or `runner` mode), PR feedback sync, stale-run recovery, reconciler sweeps, and periodic data retention cleanup.
 - **`apps/dashboard`**: Next.js reviewer dashboard for inspecting submissions, score breakdowns, raw logs, similarity flags, and recording manual adjustments.
 - **`packages/*`**: Shared libraries (`shared`, `auth`, `db`, `queue`, `sandbox`, `runners`, `scoring`, `feedback`, `similarity`, `github`).
 
@@ -41,6 +40,8 @@ Licensed under the [Apache License 2.0](LICENSE). and periodic data retention cl
 
 ```bash
 cp .env.example .env
+sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" .env
+sed -i "s|^GITHUB_WEBHOOK_SECRET=.*|GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)|" .env
 ```
 
 2. Build and start PostgreSQL, Redis, API, worker, and dashboard (`3000` API, `3001` dashboard, `5433` Postgres, `6380` Redis):
@@ -54,6 +55,7 @@ docker compose up --build -d
 3. Apply database migrations and seed sample challenges + reviewer user:
 
 ```bash
+npm ci
 set -a && source .env && set +a
 npm run db:migrate:deploy --workspace=packages/db
 SEED_REVIEWER_PASSWORD="demo-reviewer-password-123" npm run db:seed --workspace=packages/db
