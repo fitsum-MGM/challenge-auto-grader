@@ -31,7 +31,7 @@ See [docs/adr/README.md](docs/adr/README.md) for Architecture Decision Records a
 
 ### Prerequisites
 
-- Node.js 20+ (`.nvmrc`)
+- Node.js 26 (see `.nvmrc`)
 - Docker and Docker Compose (v2+)
 
 ### Setup and Start
@@ -68,7 +68,7 @@ SEED_REVIEWER_PASSWORD="demo-reviewer-password-123" npm run db:seed --workspace=
 curl http://127.0.0.1:3000/health
 ```
 
-5. Run the end-to-end demo script (seeds challenges, signs two webhook deliveries, polls until graded, and prints scores):
+5. Run the demo script. It seeds challenges, sends two signed webhook deliveries and lists the submissions it created. In the default `demo` mode no code is executed, so no scores appear. To see real scores, use `runner` mode (see "Security & Residual Risk Disclosure" below):
 
 ```bash
 ./scripts/demo.sh
@@ -85,6 +85,10 @@ docker compose down -v
 ```
 
 See [docs/github-setup.md](docs/github-setup.md) for configuring live GitHub App webhooks.
+
+### Dashboard login (local demo only)
+
+Open <http://localhost:3001/login> and sign in with `reviewer@example.com` and the password you set in `SEED_REVIEWER_PASSWORD` (`demo-reviewer-password-123` in the commands above). These are demo credentials for local use only. Never use this account or password on a server other people can reach.
 
 ## Environment Variables
 

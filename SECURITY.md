@@ -37,6 +37,7 @@ These are documented risks and not new findings:
 
 - Standard Docker containers share the host kernel. A kernel vulnerability could allow escape. See the README for the recommended mitigations (dedicated worker host, gVisor or Firecracker).
 - Login rate-limit counters are kept in memory per API process.
+- Some dependency advisories (`effect`, `mysql2`) come from Prisma's own tooling and are still open. They are tracked and will be fixed when Prisma publishes updates. This project uses PostgreSQL, not MySQL.
 
 ## Good-faith research
 
