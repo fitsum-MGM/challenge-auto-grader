@@ -4,6 +4,8 @@ Thank you for your interest in contributing. This project is an early release (v
 
 ## Before you start
 
+- **Behavior:** everyone taking part must follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 - **Security problems:** do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 - **Larger changes:** open an issue first so we can agree on the approach before you spend time on it.
 - **Questions:** open a discussion or an issue.
