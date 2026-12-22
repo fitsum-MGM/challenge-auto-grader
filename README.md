@@ -68,7 +68,7 @@ SEED_REVIEWER_PASSWORD="demo-reviewer-password-123" npm run db:seed --workspace=
 curl http://127.0.0.1:3000/health
 ```
 
-5. Run the end-to-end demo script (seeds challenges, signs two webhook deliveries, polls until graded, and prints scores):
+5. Run the demo script. It seeds challenges, sends two signed webhook deliveries and lists the submissions it created. In the default `demo` mode no code is executed, so no scores appear. To see real scores, use `runner` mode (see "Security & Residual Risk Disclosure" below):
 
 ```bash
 ./scripts/demo.sh
