@@ -56,6 +56,7 @@ docker compose up --build -d
 
 ```bash
 npm ci
+npm run build
 set -a && source .env && set +a
 npm run db:migrate:deploy --workspace=packages/db
 SEED_REVIEWER_PASSWORD="demo-reviewer-password-123" npm run db:seed --workspace=packages/db
