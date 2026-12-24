@@ -80,14 +80,14 @@ export async function explainFailures(
   checks: FailedCheck[],
   files: SourceFile[],
   callModel: (prompt: string, signal: AbortSignal) => Promise<string>,
-  timeoutMs = 20_000,
+  timeoutMs = 60_000,
 ): Promise<Explanation[]> {
   const sources = prepareSources(files);
   if (checks.length === 0 || sources.length === 0) return [];
   try {
     const signal = AbortSignal.timeout(timeoutMs);
-    return validate(await callModel(buildPrompt(checks, sources), signal), checks, sources);
-  } catch {
+    const out = validate(await callModel(buildPrompt(checks, sources), signal), checks, sources); console.warn("explainer: kept", out.length); return out;
+  } catch (e) { console.warn("explainer:", String(e));
     return []; // grading must never fail because of the explainer
   }
 }
