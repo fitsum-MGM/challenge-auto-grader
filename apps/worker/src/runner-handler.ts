@@ -550,6 +550,16 @@ export function createRunnerHandler(deps: CreateRunnerHandlerDeps): SubmissionHa
         scored: {
           result: scoreResult,
           ...(fingerprints !== undefined ? { fingerprints } : {}),
+          ...(process.env.GEMINI_API_KEY
+            ? {
+                explain: {
+                  checks: (selected.report?.tests ?? []).filter(
+                    (t) => t.status !== 'passed' && t.status !== 'skipped',
+                  ),
+                  files: collectWorkspaceSourceFiles(extracted.workspaceDir),
+                },
+              }
+            : {}),
           quality:
             qualityResult !== undefined
               ? {

@@ -96,6 +96,7 @@ model Result {
   scoreBreakdown   Json              @map("score_breakdown")
   logReference     String?           @map("log_reference")
   fingerprints     Json?             @map("fingerprints")
+  explanations     Json?             @map("explanations")
   run              GradingRun        @relation(fields: [runId], references: [id], onDelete: Restrict)
   scoreAdjustments ScoreAdjustment[]
 

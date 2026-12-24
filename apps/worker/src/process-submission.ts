@@ -7,6 +7,8 @@ import {
   type SubmissionRepository,
 } from '@grader/db';
 import { TransientHandlerError, type HandlerResult, type SubmissionHandler } from './handler.js';
+import { explainFailures } from './failure-explanation.js';
+import { geminiModel } from './gemini.js';
 import { runSimilarityCheckSafely } from './similarity-job.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -409,6 +411,27 @@ export async function processSubmission(
   }
 
   await notifyStateChange(deps, submissionId);
+
+  // After feedback is queued, so a slow model never delays it. Never changes the score.
+  const explain = execution.result.scored?.explain;
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (explain && apiKey) {
+    try {
+      const items = await explainFailures(
+        explain.checks,
+        explain.files,
+        geminiModel(apiKey, process.env.GEMINI_MODEL),
+      );
+      if (items.length > 0) {
+        await deps.db.result.update({
+          where: { runId: run.id },
+          data: { explanations: items as unknown as Prisma.InputJsonValue },
+        });
+      }
+    } catch {
+      deps.logger.warn({ submissionId, runId: run.id }, 'Could not save failure explanation');
+    }
+  }
 
   deps.logger.info(
     { submissionId, runId: run.id, outcome: execution.result.outcome, attempt },

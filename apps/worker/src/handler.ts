@@ -1,3 +1,4 @@
+import type { FailedCheck, SourceFile } from './failure-explanation.js';
 import type {
   Finding,
   QualityComplexityResult,
@@ -14,6 +15,8 @@ export type SubmissionOutcome = 'completed' | 'failed' | 'timed_out' | 'error';
 export interface HandlerScoredData {
   result: ScoreResult;
   fingerprints?: SubmissionFingerprintProfile;
+  /** In memory only: input for the advisory explainer. */
+  explain?: { checks: FailedCheck[]; files: SourceFile[] };
   quality: {
     lint?: QualityLintResult;
     complexity?: QualityComplexityResult;
