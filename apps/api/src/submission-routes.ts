@@ -572,6 +572,7 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
                   quality: true,
                   scoreTotal: true,
                   scoreBreakdown: true,
+                  explanations: true,
                   logReference: true,
                   scoreAdjustments: {
                     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -703,6 +704,13 @@ export function registerSubmissionRoutes(deps: RegisterSubmissionRoutesDeps): vo
         gradingRuns,
         latestResult,
         similarityFlags,
+        // Written only by the worker, after validation.
+        ...(Array.isArray(rawLatestResult?.explanations)
+          ? {
+              explanations:
+                rawLatestResult.explanations as unknown as SubmissionDetailResponse['explanations'],
+            }
+          : {}),
       };
 
       res.status(200).json(response);

@@ -126,6 +126,14 @@ export interface SimilarityFlagDto {
   reviewed: boolean;
 }
 
+export interface FailureExplanationDto {
+  testId: string;
+  explanation: string;
+  file: string;
+  line: number;
+  practice: string;
+}
+
 export interface SubmissionDetailResponse {
   id: string;
   challengeId: string;
@@ -139,6 +147,7 @@ export interface SubmissionDetailResponse {
   gradingRuns: GradingRunSummaryDto[];
   latestResult: SubmissionResultDetailDto | null;
   similarityFlags: SimilarityFlagDto[];
+  explanations?: FailureExplanationDto[];
 }
 
 export const SubmissionCompareQuerySchema = z

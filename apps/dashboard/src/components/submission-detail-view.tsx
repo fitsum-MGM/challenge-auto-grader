@@ -7,6 +7,7 @@ import {
   type StatusTone,
 } from '@/lib/submissions-format';
 import { AdjustmentForm } from './adjustment-form';
+import { FailureExplanationCard } from './failure-explanation-card';
 import { RawLogViewer } from './raw-log-viewer';
 import { RegradeButton } from './regrade-button';
 import { SimilarityDetailsBreakdown } from './similarity-details-breakdown';
@@ -126,6 +127,8 @@ export function SubmissionDetailView({ detail }: { detail: SubmissionDetailRespo
           </div>
         )}
       </section>
+
+      <FailureExplanationCard items={detail.explanations ?? []} />
 
       {latestResult ? (
         <RawLogViewer rawLog={latestResult.rawLog} />

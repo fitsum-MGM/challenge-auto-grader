@@ -50,6 +50,7 @@ export {
   type SortOrder,
   type SubmissionCompareQuery,
   type SubmissionComparisonResponse,
+  type FailureExplanationDto,
   type SubmissionDetailResponse,
   type SubmissionListQuery,
   type SubmissionListResponse,
